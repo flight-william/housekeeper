@@ -40,7 +40,7 @@ fn an_unknown_key_in_every_table_is_refused() {
 fn every_known_table_and_key_is_accepted() {
     let text = "[tools]\ncommit = [\"a\"]\npush = [\"a\"]\n\
         [commit]\nmodels = [\"m\"]\nauthor = \"A\"\nemail = \"a@example.com\"\n\
-        [protected]\nextra = [\"x\"]\n[paths]\nexclude = [\"y/\"]\n";
+        [protected]\nextra = [\"x\"]\n[paths]\nexclude = [\"y/\"]\ntests = [\"tests/\"]\n";
     config::parse(text).unwrap();
 }
 

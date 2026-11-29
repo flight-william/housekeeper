@@ -287,3 +287,20 @@ fn tsc_checks_a_project_in_a_folder_named_like_an_option() {
     let root = repo("dash-tsc", "ts", &setup, &staged, wrong);
     linted_as_files(&root, Box::new(Tsc), &staged);
 }
+
+#[test]
+fn jscpd_compares_files_named_like_options_without_writing_into_the_repo() {
+    if !installed("jscpd", &["--version"]) {
+        return;
+    }
+    let code = include_str!("fixtures/jscpd/copy.ts");
+    for file in names("ts", &[]) {
+        let staged = [file];
+        let root = repo("dash-jscpd", "ts", &[("original.ts", code)], &staged, code);
+        linted_as_files(
+            &root,
+            Box::new(house::adapters::jscpd::Jscpd::default()),
+            &staged,
+        );
+    }
+}

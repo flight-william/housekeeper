@@ -21,12 +21,12 @@ with the install line.
 
 | language | tools |
 |---|---|
-| all | `brew install gitleaks semgrep` |
+| all | `brew install gitleaks semgrep jscpd`. House finds jscpd on PATH. |
 | Rust | cargo fmt, clippy (with rustup), `brew install cargo-deny` |
 | Swift | `brew install swiftlint` (`swift format` ships with the toolchain); `brew install swiftformat` for a repo that names `swiftformat` in `.house.toml` |
 | Python | `brew install ruff` (coverage.py in the project's venv) |
 | shell | `brew install shellcheck` |
-| TypeScript / JavaScript | `npm install --save-dev prettier eslint typescript typescript-eslint` in the repo, and an `eslint.config.js`. In a repo with a `package.json`, house runs only `node_modules/.bin/<tool>`; without one, that copy or else the one on PATH (`brew install prettier eslint typescript`) |
+| TypeScript / JavaScript | `npm install --save-dev prettier eslint typescript typescript-eslint` in the repo, and an `eslint.config.js`. In a repo with a `package.json`, house runs Prettier, ESLint and tsc from `node_modules/.bin` only. Without one, it uses that copy or the one on PATH (`brew install prettier eslint typescript`). |
 
 Each size has one owner, so one long file is one finding. A file's length (R3, 400 lines) is
 house's own counter for every language, Swift included: SwiftLint's `file_length` is not

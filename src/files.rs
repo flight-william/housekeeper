@@ -1,6 +1,6 @@
 //! Which files a stage checks: commit, the staged files; push, the files the push sends.
 
-use crate::adapter::{CannotCheck, JS_EXTENSIONS, Language, Stage};
+use crate::adapter::{CannotCheck, JS_EXTENSIONS, Language, SHELL_EXTENSIONS, Stage};
 use crate::approval::glob_matches;
 use crate::run::git;
 use std::collections::BTreeMap;
@@ -95,6 +95,7 @@ pub struct Scope {
     /// else when there is a file to check.
     pub run_tests: bool,
     pub push_range: Option<String>,
+    pub(crate) push_head: Option<String>,
     pub unbounded: bool,
     /// At push and merge, the commits sent, oldest first (`Push::commits`); else none.
     pub commits: Vec<String>,
@@ -133,6 +134,7 @@ pub fn for_stage_excluding(
                 files,
                 changed,
                 push_range: None,
+                push_head: None,
                 unbounded: false,
                 commits: Vec::new(),
             })
@@ -154,6 +156,7 @@ pub fn for_stage_excluding(
                 changed: push.changed,
                 run_tests: push.touched,
                 push_range: push.range,
+                push_head: push.head,
                 unbounded: push.unbounded,
                 commits: push.commits,
             })
@@ -186,8 +189,12 @@ fn push_text(root: &Path) -> Result<String, CannotCheck> {
 pub fn without_excluded(files: Vec<String>, exclude: &[String]) -> Vec<String> {
     files
         .into_iter()
-        .filter(|f| !exclude.iter().any(|entry| excludes(entry, f)))
+        .filter(|f| !excluded(f, exclude))
         .collect()
+}
+
+pub(crate) fn excluded(path: &str, exclude: &[String]) -> bool {
+    exclude.iter().any(|entry| excludes(entry, path))
 }
 
 fn excludes(entry: &str, path: &str) -> bool {
@@ -301,9 +308,20 @@ pub(crate) fn split_nul(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The extensions the adapters choose files by, with `JS_EXTENSIONS`. A file with any
-/// other name has its first line read (`languages`).
-const KNOWN: [&str; 6] = [".py", ".pyi", ".sh", ".bash", ".rs", ".swift"];
+/// The Git modes for a regular blob. Symlinks and gitlinks have their own modes.
+pub(crate) fn regular_git_mode(mode: &str) -> bool {
+    matches!(mode, "100644" | "100755")
+}
+
+/// An extension that house recognises as code. For other names, read the first
+/// line (`languages`).
+pub(crate) fn code_extension(file: &str) -> Option<&'static str> {
+    [".py", ".pyi", ".rs", ".swift"]
+        .into_iter()
+        .chain(SHELL_EXTENSIONS)
+        .chain(JS_EXTENSIONS)
+        .find(|ext| file.ends_with(ext))
+}
 
 /// The longest first line read: a shebang longer than this names no language.
 const FIRST_LINE_MAX: u64 = 256;
@@ -315,26 +333,29 @@ const FIRST_LINE_MAX: u64 = 256;
 pub fn languages(root: &Path, files: &[String]) -> BTreeMap<String, Language> {
     files
         .iter()
-        .filter(|f| {
-            !KNOWN
-                .iter()
-                .chain(&JS_EXTENSIONS)
-                .any(|ext| f.ends_with(ext))
-        })
+        .filter(|f| code_extension(f).is_none())
         .filter_map(|f| {
             let file = std::fs::File::open(root.join(f)).ok()?;
             let mut line = Vec::new();
-            std::io::BufReader::new(file.take(FIRST_LINE_MAX))
-                .read_until(b'\n', &mut line)
-                .ok()?;
-            let cut = line.len() as u64 == FIRST_LINE_MAX && !line.ends_with(b"\n");
-            let text = std::str::from_utf8(&line).ok()?;
-            if cut || text.contains('\0') {
-                return None;
-            }
-            Some((f.clone(), language_of(text.trim_end())?))
+            let mut reader = std::io::BufReader::with_capacity(FIRST_LINE_MAX as usize, file);
+            let language = read_language(&mut reader, &mut line).ok()??;
+            Some((f.clone(), language))
         })
         .collect()
+}
+
+/// Read the first line for its shebang, retaining those bytes for callers copying a blob.
+pub(crate) fn read_language(
+    source: &mut dyn BufRead,
+    line: &mut Vec<u8>,
+) -> std::io::Result<Option<Language>> {
+    source.take(FIRST_LINE_MAX).read_until(b'\n', line)?;
+    let cut = line.len() as u64 == FIRST_LINE_MAX && !line.ends_with(b"\n");
+    let language = std::str::from_utf8(line)
+        .ok()
+        .filter(|text| !cut && !text.contains('\0'))
+        .and_then(|text| language_of(text.trim_end()));
+    Ok(language)
 }
 
 /// The language a first line names: `#!` then the interpreter, by its name, directly

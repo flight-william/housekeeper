@@ -193,6 +193,16 @@ fn no_commands_is_skipped() {
     assert!(r.tools[0].skipped);
 }
 
+#[test]
+fn jscpd_is_selected_by_default_at_every_stage() {
+    for stage in [Stage::Commit, Stage::Push, Stage::Merge] {
+        let (tools, unknown) =
+            house::config::select(&Default::default(), stage, house::adapters::all());
+        assert!(unknown.is_empty(), "{stage:?}");
+        assert!(tools.iter().any(|tool| tool.name() == "jscpd"), "{stage:?}");
+    }
+}
+
 // ---- Semgrep with r8.yml and r9.yml ----
 
 fn semgrep_ctx(root: &Path, files: &[&str]) -> Context {

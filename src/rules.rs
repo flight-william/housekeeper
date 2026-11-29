@@ -94,7 +94,7 @@ pub fn file_at(root: &Path, sha: &str, path: &str) -> Result<Option<String>, Can
     let [mode, kind, oid] = meta.split(' ').collect::<Vec<_>>()[..] else {
         return Err(not_a_file(path, sha));
     };
-    if kind != "blob" || !matches!(mode, "100644" | "100755") {
+    if kind != "blob" || !crate::files::regular_git_mode(mode) {
         return Err(not_a_file(path, sha));
     }
     Ok(Some(git(root, &["cat-file", "blob", oid])?.stdout))

@@ -48,9 +48,16 @@ fn out(exit: i32, stdout: &str) -> Output {
     }
 }
 
+// jscpd reads a report file after prepare. Its exit assertions live in jscpd_report.rs.
+fn stdout_adapters() -> impl Iterator<Item = Box<dyn Adapter>> {
+    adapters::all()
+        .into_iter()
+        .filter(|adapter| adapter.name() != "jscpd")
+}
+
 #[test]
 fn clean_output_with_exit_zero_is_clean_for_every_adapter() {
-    for a in adapters::all() {
+    for a in stdout_adapters() {
         let got = a.parse(&ctx(), &out(0, clean_output(a.name())));
         assert_eq!(got, Ok(vec![]), "{}", a.name());
     }
@@ -59,8 +66,7 @@ fn clean_output_with_exit_zero_is_clean_for_every_adapter() {
 /// Regression: exit -1 (a signal) plus valid empty output must not become house exit 0.
 #[test]
 fn a_signal_with_valid_empty_output_is_cannot_check_for_every_adapter() {
-    let passed: Vec<_> = adapters::all()
-        .into_iter()
+    let passed: Vec<_> = stdout_adapters()
         .filter(|a| a.parse(&ctx(), &out(-1, clean_output(a.name()))).is_ok())
         .map(|a| a.name())
         .collect();
@@ -69,8 +75,7 @@ fn a_signal_with_valid_empty_output_is_cannot_check_for_every_adapter() {
 
 #[test]
 fn an_undocumented_exit_with_valid_output_is_cannot_check_for_every_adapter() {
-    let passed: Vec<_> = adapters::all()
-        .into_iter()
+    let passed: Vec<_> = stdout_adapters()
         .filter(|a| a.parse(&ctx(), &out(42, clean_output(a.name()))).is_ok())
         .map(|a| a.name())
         .collect();
@@ -81,8 +86,7 @@ fn an_undocumented_exit_with_valid_output_is_cannot_check_for_every_adapter() {
 /// cannot-check, for every tool.
 #[test]
 fn a_found_exit_with_no_findings_is_cannot_check_for_every_adapter() {
-    let passed: Vec<_> = adapters::all()
-        .into_iter()
+    let passed: Vec<_> = stdout_adapters()
         .filter(|a| {
             found_exit(a.name())
                 .is_some_and(|exit| a.parse(&ctx(), &out(exit, clean_output(a.name()))).is_ok())
@@ -90,6 +94,16 @@ fn a_found_exit_with_no_findings_is_cannot_check_for_every_adapter() {
         .map(|a| a.name())
         .collect();
     assert_eq!(passed, Vec::<&str>::new());
+}
+
+#[test]
+fn unprepared_jscpd_cannot_check_for_any_exit() {
+    let jscpd = adapters::jscpd::Jscpd::default();
+    let clean = include_str!("fixtures/jscpd/clean.json");
+    for exit in [0, -1, 42, 1] {
+        let got = jscpd.parse(&ctx(), &out(exit, clean));
+        assert!(got.is_err(), "unprepared jscpd exit {exit}: {got:?}");
+    }
 }
 
 #[test]

@@ -12,6 +12,7 @@ pub mod clippy;
 
 pub mod eslint;
 pub mod gitleaks;
+pub mod jscpd;
 pub(crate) mod node;
 pub mod prettier;
 pub mod r3;
@@ -22,6 +23,13 @@ pub mod swift_format;
 pub mod swiftformat;
 pub mod swiftlint;
 pub mod tsc;
+
+/// A packaged helper or config, under the install's scripts directory when set.
+fn script_path(name: &str) -> String {
+    let dir = std::env::var("HOUSE_SCRIPTS_DIR")
+        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/scripts").to_string());
+    format!("{}/{name}", dir.trim_end_matches('/'))
+}
 
 /// Every adapter house knows, in reply order. Each skips itself when no file concerns it;
 /// one that does not run by default (`Adapter::runs_by_default`) runs only when named.
@@ -42,6 +50,7 @@ pub fn all() -> Vec<Box<dyn Adapter>> {
         Box::new(gitleaks::Gitleaks),
         Box::new(semgrep::Semgrep),
         Box::new(r3::R3),
+        Box::new(jscpd::Jscpd::default()),
     ]
 }
 
@@ -126,6 +135,11 @@ impl Exits {
         out: &Output,
         findings: Vec<Finding>,
     ) -> Result<Vec<Finding>, CannotCheck> {
+        self.check(tool, out, !findings.is_empty())?;
+        Ok(findings)
+    }
+
+    fn check(&self, tool: &str, out: &Output, reported: bool) -> Result<(), CannotCheck> {
         let why = first_line(&out.stderr);
         let what = if out.exit == -1 {
             format!("{tool} was stopped by a signal: {why}")
@@ -134,10 +148,10 @@ impl Exits {
                 "{tool} exited {}, not one of its result codes: {why}",
                 out.exit
             )
-        } else if self.found.contains(&out.exit) && findings.is_empty() {
+        } else if self.found.contains(&out.exit) && !reported {
             format!("{tool} exited {} but reported nothing: {why}", out.exit)
         } else {
-            return Ok(findings);
+            return Ok(());
         };
         Err(CannotCheck {
             what,

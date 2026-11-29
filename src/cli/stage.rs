@@ -1,7 +1,7 @@
 //! `house check --stage` and `--all`: the files through the chosen adapters, then
 //! the test step. At merge, the commit-msg checks over the range too (`merge`).
 
-use crate::adapter::{Adapter, CannotCheck, Context, Stage};
+use crate::adapter::{Adapter, CannotCheck, Command, Context, FileSource, Stage};
 use crate::finding::{Finding, Place};
 use crate::reply::{Report, ToolRun};
 use crate::rules::Rules;
@@ -36,6 +36,17 @@ impl Mode {
             Mode::All => Stage::Push,
         }
     }
+
+    fn file_source(self, head: Option<&str>) -> FileSource<'_> {
+        match self {
+            Self::All => FileSource::WorkingTree,
+            Self::Stage(Stage::Commit) => FileSource::Index,
+            // Without a pushed head there are no stage files and no scan runs.
+            Self::Stage(Stage::Push | Stage::Merge) => {
+                head.map_or(FileSource::WorkingTree, FileSource::Commit)
+            }
+        }
+    }
 }
 
 /// What a check gives the cli beyond the report.
@@ -68,18 +79,19 @@ pub(super) fn check_from(
         failed_tests: Vec::new(),
     };
     let tools = &mut checked.report.tools;
-    let (chosen, exclude, tests, config_cannot) = match &rules.config {
+    let default_paths = config::Paths::default();
+    let (chosen, paths, tests, config_cannot) = match &rules.config {
         Ok(cfg) => {
             let tests = (
                 config::tests_for(cfg, stage).to_vec(),
                 config::test_limit(cfg),
             );
             let (chosen, unknown) = config::select(cfg, stage, all);
-            (chosen, cfg.paths.exclude.clone(), tests, unknown)
+            (chosen, &cfg.paths, tests, unknown)
         }
         Err(c) => (
             all,
-            Vec::new(),
+            &default_paths,
             (Vec::new(), config::TEST_LIMIT),
             vec![c.clone()],
         ),
@@ -87,9 +99,10 @@ pub(super) fn check_from(
     for c in config_cannot {
         tools.push(cannot_run("house", c));
     }
+    let exclude = &paths.exclude;
     let scope = match mode {
-        Mode::Stage(stage) => files::for_stage_excluding(root, stage, &exclude),
-        Mode::All => every_file(root, &exclude),
+        Mode::Stage(stage) => files::for_stage_excluding(root, stage, exclude),
+        Mode::All => every_file(root, exclude),
     };
     match scope {
         Ok(scope) => {
@@ -112,9 +125,10 @@ pub(super) fn check_from(
                 files: scope.files,
                 push_range: scope.push_range,
             };
+            let source = mode.file_source(scope.push_head.as_deref());
             let names: Vec<&str> = chosen.iter().map(|a| a.name()).collect();
             for adapter in &chosen {
-                let mut tool = run_one(adapter.as_ref(), &ctx);
+                let mut tool = run_one(adapter.as_ref(), &ctx, paths, source);
                 let owned_elsewhere = |f: &Finding| {
                     adapter
                         .yields_to()
@@ -122,7 +136,7 @@ pub(super) fn check_from(
                         .any(|(rule, owner)| f.tool_rule == *rule && names.contains(owner))
                 };
                 tool.findings
-                    .retain(|f| !on_excluded(f, &exclude) && !owned_elsewhere(f));
+                    .retain(|f| !on_excluded(f, exclude) && !owned_elsewhere(f));
                 tools.push(tool);
             }
             tools.extend(lints::run(&ctx));
@@ -173,6 +187,7 @@ fn every_file(root: &Path, exclude: &[String]) -> Result<files::Scope, CannotChe
         files,
         changed,
         push_range: None,
+        push_head: None,
         unbounded: false,
         commits: Vec::new(),
     })
@@ -208,11 +223,16 @@ fn same_place(a: &Finding, b: &Finding) -> bool {
 /// Run every command the adapter gives (one per nested workspace for some), parse
 /// each output with the same adapter: findings concatenate, a finding an earlier
 /// command already gave (`same_place`) is dropped, the first cannot-check wins,
-/// seconds add up, the exit is the first non-zero one. Findings of one command are
+/// seconds include preparation, the exit is the first non-zero one. Findings of one command are
 /// all kept: two undefined names on one line share rule, place, line and tool rule.
 /// When every command ran, the adapter's `joined` findings over all the outputs follow.
 /// Last, however the commands ended, the adapter's `finished` cleans up after them.
-fn run_one(adapter: &dyn Adapter, ctx: &Context) -> ToolRun {
+fn run_one(
+    adapter: &dyn Adapter,
+    ctx: &Context,
+    paths: &config::Paths,
+    source: FileSource<'_>,
+) -> ToolRun {
     let mut tool = ToolRun {
         name: adapter.name().to_string(),
         seconds: 0.0,
@@ -222,14 +242,35 @@ fn run_one(adapter: &dyn Adapter, ctx: &Context) -> ToolRun {
         cannot: None,
         unread: Vec::new(),
     };
+    let prepare_start = Instant::now();
+    let ready = adapter.prepare(ctx, paths, source);
+    tool.seconds = prepare_start.elapsed().as_secs_f64();
+    match ready {
+        Ok(true) => {}
+        Ok(false) => {
+            tool.skipped = true;
+            return tool;
+        }
+        Err(c) => {
+            adapter.finished(ctx);
+            tool.cannot = Some(c);
+            return tool;
+        }
+    }
     let commands = adapter.commands(ctx);
     if commands.is_empty() {
         tool.skipped = true;
         return tool;
     }
+    run_commands(adapter, ctx, &commands, &mut tool);
+    adapter.finished(ctx);
+    tool
+}
+
+fn run_commands(adapter: &dyn Adapter, ctx: &Context, commands: &[Command], tool: &mut ToolRun) {
     let env = adapter.env(ctx);
     let mut outs = Vec::new();
-    for cmd in &commands {
+    for cmd in commands {
         let ran = run::run_install(cmd, &ctx.root, &adapter.install(ctx), run::HANG_GUARD, &env);
         tool.seconds += ran.seconds;
         let parsed = ran.result.and_then(|out| {
@@ -266,8 +307,6 @@ fn run_one(adapter: &dyn Adapter, ctx: &Context) -> ToolRun {
             }
         }
     }
-    adapter.finished(ctx);
-    tool
 }
 
 pub(super) fn cannot_run(name: &str, c: CannotCheck) -> ToolRun {
