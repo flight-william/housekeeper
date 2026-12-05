@@ -40,3 +40,20 @@ and the repo can change it. No finding is dropped out of sight.
   are clean.
 - **For repos already adopted** (muwatch): run `house init` again, or add the three rules to
   `disabled_rules` yourself. `.swiftlint.yml` is protected, so that commit needs the owner's line.
+
+## Re-review (Opus) of ab88702, and the fix pass
+
+- **Medium: a root file overrode a folder's own settings.** With `Sub/.swiftlint.yml` setting
+  `mandatory_comma` and no root file, init wrote a root file. SwiftLint passed its
+  `disabled_rules` down, and the folder's choice was no longer checked. Reproduced. **Fixed:**
+  with a `.swiftlint.yml` anywhere in the repo, init writes none and prints the rules.
+- **Medium: the advice could break SwiftLint.** Adding `disabled_rules` to a config that uses
+  `only_rules` makes SwiftLint 0.65.1 fail to read it. Reproduced. **Fixed:** the advice also
+  says to leave the rules out of `only_rules`.
+- **Low:** the file is written even if `[tools]` leaves SwiftLint out. **Ruling: leave.** It
+  is harmless, and the file only matters when SwiftLint runs.
+- **Low:** the test lists repeat the rule names. **Ruling: leave.** They pin the names as the
+  tools print them.
+
+Both fixes were test-first: a nested-config test and an `only_rules` line, red then green.
+`cargo test --offline --locked` 603 passed, 0 failed. fmt and clippy are clean.

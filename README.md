@@ -179,7 +179,7 @@ files and reads the repo's own `.swiftformat`, its `--exclude` included.
 
 Both formatters write layout that three default SwiftLint rules reject (`trailing_comma`,
 `opening_brace`, `closure_parameter_position`), so `house init` writes a `.swiftlint.yml` that
-turns those three off when the repo has none, and otherwise names them to add.
+turns those three off when the repo has none anywhere, and otherwise names them to add.
 
 JavaScript and TypeScript code is `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and
 `.cjs`. In a repo with a `package.json` at its root, Prettier, ESLint and tsc use the repo's

@@ -66,8 +66,9 @@ spaces or tabs), so swift-format's own default does not report every line of cod
 in another style; with nothing indented to read, init says so and writes none. A repo with
 Swift files and no `.swiftlint.yml` gets one that turns off `trailing_comma`, `opening_brace`
 and `closure_parameter_position`: swift format and SwiftFormat both write layout those rules
-reject, so formatted code would fail the linter. With a `.swiftlint.yml` already there, init
-names the three rules to add to its `disabled_rules`. An existing
+reject, so formatted code would fail the linter. With a `.swiftlint.yml` anywhere in the repo
+(a root one would override a folder's own), init writes none and names the three rules to add
+to its `disabled_rules`, or to leave out of its `only_rules`. An existing
 setting is never replaced. Read what init wrote before you commit it: it matches the code,
 not a decision about it.
 

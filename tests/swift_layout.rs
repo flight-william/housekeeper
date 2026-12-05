@@ -30,7 +30,9 @@ const LAYOUT: [&str; 3] = [
 fn repo(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let root = common::repo(name);
     for (path, text) in files {
-        std::fs::write(root.join(path), text).unwrap();
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
     }
     common::git(&root, &["add", "-A"]);
     root
@@ -147,6 +149,28 @@ fn an_existing_swiftlint_yml_is_left_and_the_lines_are_printed() {
         said.iter()
             .any(|l| l.contains(".swiftlint.yml already exists")
                 && l.contains("trailing_comma, opening_brace, closure_parameter_position")),
+        "{said:?}"
+    );
+    // A config with `only_rules` cannot also have `disabled_rules` (SwiftLint fails to
+    // read it), so the advice names that case too.
+    assert!(said.iter().any(|l| l.contains("only_rules")), "{said:?}");
+}
+
+/// A root `.swiftlint.yml` would pass its `disabled_rules` down into a folder's own
+/// settings, overriding that folder's choice (`trailing_comma: mandatory_comma: true`):
+/// with any `.swiftlint.yml` in the repo, none is written.
+#[test]
+fn a_nested_swiftlint_yml_is_left_and_no_root_one_is_written() {
+    let mine = "trailing_comma:\n  mandatory_comma: true\n";
+    let root = repo(
+        "swift-layout-nested",
+        &[("Sub/Ledger.swift", APPLE), ("Sub/.swiftlint.yml", mine)],
+    );
+    let said = init(&root);
+    assert!(!root.join(".swiftlint.yml").exists());
+    assert!(
+        said.iter()
+            .any(|l| l.contains("Sub/.swiftlint.yml already exists")),
         "{said:?}"
     );
 }
