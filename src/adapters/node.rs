@@ -15,12 +15,6 @@ pub(crate) fn js_files(ctx: &Context) -> Vec<String> {
         .collect()
 }
 
-/// The npm packages whose programs house runs from `node_modules/.bin`: Prettier,
-/// ESLint, tsc (`typescript`), and the parser ESLint reads TypeScript with. Where they
-/// come from decides the checks (`approval::package_json`).
-pub(crate) const TOOL_PACKAGES: [&str; 4] =
-    ["eslint", "prettier", "typescript", "typescript-eslint"];
-
 /// Whether the repo is a Node package: a `package.json` at its root.
 fn package(root: &Path) -> bool {
     root.join("package.json").is_file()

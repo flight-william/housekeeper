@@ -1,10 +1,13 @@
-//! A `package.json` change needs the owner's approval line only when it changes what
-//! decides the checks: Prettier's settings (`prettier`), or which copy of a tool house
-//! runs (`eslint`, `prettier`, `typescript`, `typescript-eslint` as anything but a
-//! registry version, or an override naming one). A version bump, a new dependency, a
-//! script: no line, so a dependency update merges without the owner. Decided from the
-//! file's text alone, the same way every time. A file added, removed or not readable as
-//! JSON is judged as a change to the checks.
+//! A `package.json` change needs the owner's approval line only when it could change
+//! which programs the checks run, or how: Prettier's settings (`prettier`); any
+//! dependency or override from anywhere but the npm registry (a local folder or tarball,
+//! git, a URL, an `npm:` alias, `link:`, `workspace:`), since a tool, its plugins or its
+//! parser could then be another program; `name` and `workspaces`, which can make a folder
+//! of the repo stand in for a package; pnpm's `patchedDependencies` and
+//! `packageExtensions`. A registry version bump, a new registry dependency, a script: no
+//! line, so a dependency update merges without the owner. Decided from the file's text
+//! alone, the same way every time. A file added, removed or not readable as JSON is
+//! judged as a change to the checks.
 
 mod common;
 
@@ -42,6 +45,12 @@ fn version_bumps_new_dependencies_and_scripts_are_free() {
             r#""react": "^19.0.0", "zod": "^3.0.0""#,
         ),
         edit(r#""vitest""#, r#""vitest run""#),
+        edit(r#""^9.1.0""#, r#""latest""#),
+        edit(r#""^9.1.0""#, r#""1.0.0-beta.2+build.5 || >=2 <3""#),
+        edit(
+            r#""prettier": { "semi": false }"#,
+            r#""prettier": { "semi": false }, "overrides": { "espree": "10.0.1" }"#,
+        ),
         edit(
             r#""typescript": "~5.6.0""#,
             r#""typescript": "~5.6.0", "typescript-eslint": "^8.0.0""#,
@@ -52,7 +61,7 @@ fn version_bumps_new_dependencies_and_scripts_are_free() {
 }
 
 #[test]
-fn prettier_settings_and_tool_sources_are_guarded() {
+fn settings_sources_and_stand_ins_are_guarded() {
     for (new, part) in [
         (edit(r#""semi": false"#, r#""semi": true"#), "prettier"),
         (
@@ -88,9 +97,53 @@ fn prettier_settings_and_tool_sources_are_guarded() {
         (
             edit(
                 r#""prettier": { "semi": false }"#,
-                r#""prettier": { "semi": false }, "resolutions": { "**/prettier": "1.0.0" }"#,
+                r#""prettier": { "semi": false }, "resolutions": { "**/prettier": "file:./p" }"#,
             ),
             "resolutions.**/prettier",
+        ),
+        // npm reads a leading `.` as a folder and a tarball name as a file.
+        (edit(r#""^9.1.0""#, r#"".evil""#), "devDependencies.eslint"),
+        (
+            edit(r#""^9.1.0""#, r#""evil.tgz""#),
+            "devDependencies.eslint",
+        ),
+        (edit(r#""^9.1.0""#, r#""~/evil""#), "devDependencies.eslint"),
+        // Not one of the tools, but what a config imports or a tool depends on.
+        (
+            edit(
+                r#""react": "^19.0.0""#,
+                r#""react": "^19.0.0", "@eslint/js": "file:./noop""#,
+            ),
+            "dependencies.@eslint/js",
+        ),
+        (
+            edit(
+                r#""prettier": { "semi": false }"#,
+                r#""prettier": { "semi": false }, "overrides": { "espree": "file:./evil" }"#,
+            ),
+            "overrides.espree",
+        ),
+        (edit(r#""name": "app""#, r#""name": "eslint""#), "name"),
+        (
+            edit(
+                r#""name": "app","#,
+                r#""name": "app", "workspaces": ["tools/*"],"#,
+            ),
+            "workspaces",
+        ),
+        (
+            edit(
+                r#""prettier": { "semi": false }"#,
+                r#""prettier": { "semi": false }, "pnpm": { "patchedDependencies": { "eslint@9.1.0": "p.patch" } }"#,
+            ),
+            "pnpm.patchedDependencies",
+        ),
+        (
+            edit(
+                r#""prettier": { "semi": false }"#,
+                r#""prettier": { "semi": false }, "pnpm": { "packageExtensions": { "eslint": { "dependencies": { "x": "1" } } } }"#,
+            ),
+            "pnpm.packageExtensions",
         ),
     ] {
         assert_eq!(guarded(&new), [part], "{new}");

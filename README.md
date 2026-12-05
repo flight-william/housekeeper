@@ -76,16 +76,21 @@ ESLint only with a flat `eslint.config.*`, which reads neither. A repo adopted b
 keeps its CODEOWNERS (`house init` leaves an existing one alone); add these lines to it by hand.
 
 A `package.json`, in any folder, is judged by what changed in it. These changes need the
-owner's approval line:
+owner's approval line, because each could change which programs the checks run, or how:
 - its `prettier` key (Prettier's settings);
-- `eslint`, `prettier`, `typescript` or `typescript-eslint` in a dependency table, set to
-  anything but a registry version (an `npm:` alias, git, a URL, `file:`, `link:`,
-  `workspace:`), since that could put another program in the tool's place;
-- an entry under `overrides`, `resolutions` or `pnpm.overrides` that names one of those tools;
+- any dependency or override (`overrides`, `resolutions`, `pnpm.overrides`) set to something
+  other than a registry version range or dist-tag. That covers a local folder or tarball, git,
+  a URL, an `npm:` alias, `link:` and `workspace:`. It applies to every package, not only the
+  tools, because a config's imports and a tool's parser are code the checks run too;
+- `name` and `workspaces`, which can make a folder of the repo stand in for a package;
+- pnpm's `patchedDependencies` and `packageExtensions`;
 - the file added, removed, or not readable as a JSON object.
 
-Anything else needs no line: version bumps (Dependabot's and Renovate's included), new
-dependencies and scripts. It is not in CODEOWNERS, which can only go by a file's name.
+Anything else needs no line: registry version bumps (Dependabot's and Renovate's included),
+new registry dependencies and scripts. It is not in CODEOWNERS, which can only go by a file's
+name. Not judged: what a registry version resolves to, which the lockfile and `.npmrc`
+decide. Like every approval line, this is a tripwire for changes made in passing. An agent
+can write the line itself, so the owner's review on GitHub stays the guard.
 
 A commit message's `Co-Authored-By:` line is optional, its key read in any case as git reads
 it (GitHub writes `Co-authored-by:`), and only in the final trailer block, the `Key: value`
