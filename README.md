@@ -167,6 +167,16 @@ runs it from: PATH, or, in a Node package, only the repo's `node_modules/.bin`. 
 try the program, so a `cargo` without clippy, or a `swift` without `swift format`, counts as
 installed.
 
+`house doctor` says whether house is wired into the repo as `.house.toml` asks. Each of the
+three hooks must be installed, executable and call house; with `[hooks] block = true` it must
+also block, which means its house line stands alone (or after `exec`) with no `exit 0` after
+it. A blocking pre-commit is then proven: doctor copies it into a throwaway repo whose only
+test is `false`, runs a real `git commit` there, and the commit must fail. Last come the tools
+`house tools` finds missing. It changes nothing in the repo. It exits 0 when all is as asked,
+1 when something needs fixing (each line names the fix), and 2 when the repo or its
+`.house.toml` cannot be read. Only the pre-commit hook gets the planted commit; commit-msg and
+pre-push are judged by their text.
+
 Files listed under `[paths] exclude` in `.house.toml`
 (prefix globs, such as `tests/fixtures/`) are never handed to a tool, and a finding a tool
 reports on one anyway is dropped: gitleaks reads the git history, not the files it is handed,

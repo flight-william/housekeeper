@@ -7,6 +7,7 @@ pub mod approval;
 pub mod cli;
 pub mod commitmsg;
 pub mod config;
+pub mod doctor;
 pub mod excuses;
 pub mod files;
 pub mod finding;
