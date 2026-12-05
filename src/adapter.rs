@@ -1,10 +1,13 @@
 //! The one adapter interface, shared by every adapter and the core: a change here
 //! changes every adapter at once.
 //!
-//! An adapter says how to run its tool and how to read the result. It never
-//! runs anything itself: the core runs the command (no shell, hang guard) and
-//! hands back the captured output, so every adapter is a pure, testable parser.
+//! An adapter defines the tool command and interprets its result. The core runs
+//! the tool without a shell, under a hang guard, and hands back its output. Most
+//! adapters parse that output directly. jscpd prepares a private copy of the
+//! selected source snapshot so path rules apply before clone detection. It reads
+//! the tool's JSON report file to recover paths and lines without ambiguity.
 
+use crate::config::Paths;
 use crate::finding::Finding;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -17,6 +20,14 @@ pub enum Stage {
     Commit,
     Push,
     Merge,
+}
+
+/// The source of file contents for a check that reads Git objects.
+#[derive(Clone, Copy)]
+pub enum FileSource<'a> {
+    WorkingTree,
+    Index,
+    Commit(&'a str),
 }
 
 /// What the adapter is asked to check.
@@ -32,7 +43,8 @@ pub struct Context {
     pub push_range: Option<String>,
     /// The language of each of `files` whose name has no known extension, read by the
     /// core from the file's first line (`files::languages`); a file not here has none.
-    /// Adapters choose files by extension or by this map, and never read a file.
+    /// Adapters that use the working tree can route files by extension or this map.
+    /// jscpd reads the first line from the selected snapshot when preparing input.
     pub languages: BTreeMap<String, Language>,
 }
 
@@ -128,14 +140,30 @@ pub trait Adapter {
     /// (e.g. no `.py` file staged for ruff): then the tool is skipped, not an error.
     fn command(&self, ctx: &Context) -> Option<Command>;
 
+    /// Whether the repo has input for this tool's starter configuration, before preparation.
+    fn has_starter_input(&self, ctx: &Context) -> bool {
+        self.command(ctx).is_some()
+    }
+
     /// Every command to run; the core parses each output and joins the findings.
     /// Defaults to `command`; cargo fmt and clippy give one per Rust workspace.
     fn commands(&self, ctx: &Context) -> Vec<Command> {
         self.command(ctx).into_iter().collect()
     }
 
-    /// Read the tool's result. Findings are problems (house exit 1); a tool that exits
-    /// non-zero because it found problems gives findings, not `CannotCheck`.
+    /// Prepare the tool's input with the active path rules and file source before
+    /// choosing commands. Return `false` to skip a stage with no eligible input.
+    fn prepare(
+        &self,
+        _ctx: &Context,
+        _paths: &Paths,
+        _source: FileSource<'_>,
+    ) -> Result<bool, CannotCheck> {
+        Ok(true)
+    }
+
+    /// Read the tool's result from the captured output or its prepared report file.
+    /// A tool's documented findings exit produces findings (house exit 1).
     fn parse(&self, ctx: &Context, out: &Output) -> Result<Vec<Finding>, CannotCheck>;
 
     /// Findings that need every command's output at once, after each was parsed
@@ -145,8 +173,8 @@ pub trait Adapter {
         Vec::new()
     }
 
-    /// Called once after the adapter's commands, however they ended: drop what its
-    /// runs left outside the repo (tsc's build info). Nothing by default.
+    /// Called after attempted tool runs or a preparation error to clean up temporary
+    /// files, such as tsc's build info and jscpd's inputs and report.
     fn finished(&self, _ctx: &Context) {}
 
     /// Files in `out` the tool could not read because of its own limit, not the file's

@@ -1,0 +1,71 @@
+{
+  "duplicates": [
+    {
+      "firstFile": {
+        "end": 10,
+        "endLoc": {
+          "column": 1,
+          "line": 10,
+          "position": 394
+        },
+        "name": "src/a.ts",
+        "start": 1,
+        "startLoc": {
+          "column": 0,
+          "line": 1,
+          "position": 0
+        }
+      },
+      "format": "typescript",
+      "fragment": "export function calculateInvoice(subtotal: number, rate: number) {\n  const discount = subtotal * 0.1;\n  const discounted = subtotal - discount;\n  const tax = discounted * rate;\n  const postage = discounted > 100 ? 0 : 8;\n  const total = discounted + tax + postage;\n  const cents = Math.round(total * 100);\n  const payable = cents / 100;\n  return { subtotal, discount, tax, postage, payable };\n}",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 10,
+      "secondFile": {
+        "end": 10,
+        "endLoc": {
+          "column": 1,
+          "line": 10,
+          "position": 394
+        },
+        "name": "src/c d: warning: Found.ts",
+        "start": 1,
+        "startLoc": {
+          "column": 0,
+          "line": 1,
+          "position": 0
+        }
+      },
+      "tokens": 87
+    }
+  ],
+  "statistics": {
+    "detectionDate": "2026-11-29T05:25:45.625Z",
+    "formats": {
+      "typescript": {
+        "clones": 1,
+        "duplicatedLines": 10,
+        "duplicatedTokens": 87,
+        "lines": 20,
+        "newClones": 0,
+        "newDuplicatedLines": 0,
+        "percentage": 50.0,
+        "percentageTokens": 50.0,
+        "sources": 2,
+        "tokens": 174
+      }
+    },
+    "total": {
+      "clones": 1,
+      "duplicatedLines": 10,
+      "duplicatedTokens": 87,
+      "lines": 20,
+      "newClones": 0,
+      "newDuplicatedLines": 0,
+      "percentage": 50.0,
+      "percentageTokens": 50.0,
+      "sources": 2,
+      "tokens": 174
+    }
+  }
+}

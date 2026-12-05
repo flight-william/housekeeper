@@ -63,6 +63,16 @@ pub fn judge_message(root: &Path, file: &Path) -> Result<Vec<Finding>, CannotChe
         .collect();
     let kept = commitmsg::kept(&text, &facts)?;
     findings.extend(approval::check_in(root, &changed, &protected, &kept));
+    for path in changed.iter().filter(|p| approval::is_package_json(p)) {
+        let old = files::committed_text(root, path)?;
+        let new = files::staged_text(root, path)?;
+        findings.extend(approval::check_package_json(
+            path,
+            old.as_deref(),
+            new.as_deref(),
+            &kept,
+        ));
+    }
     Ok(findings)
 }
 

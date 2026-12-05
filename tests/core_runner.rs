@@ -180,10 +180,12 @@ fn init_writes_hook_and_config_only_when_absent() {
     );
     let cfg = std::fs::read_to_string(repo.join(".house.toml")).unwrap();
     assert!(
-        // Every adapter in all(), including r3: a Python
-        // repo gets ruff, ruff-format, the any-language gitleaks and semgrep, and
-        // r3 (it counts .py file and function length).
-        cfg.contains("commit = [\"ruff\", \"ruff-format\", \"gitleaks\", \"semgrep\", \"r3\"]"),
+        // A Python repo gets ruff for lint, ruff-format for formatting, gitleaks for
+        // secrets, semgrep for rule patterns, r3 (it counts .py file and function
+        // length), and jscpd for copied code.
+        cfg.contains(
+            "commit = [\"ruff\", \"ruff-format\", \"gitleaks\", \"semgrep\", \"r3\", \"jscpd\"]"
+        ),
         "{cfg}"
     );
     config::parse(&cfg).unwrap();

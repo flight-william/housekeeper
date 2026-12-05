@@ -274,3 +274,53 @@ fn a_new_branch_is_judged_by_the_revision_too() {
         "without --config-from the pushed list excuses it: {out}"
     );
 }
+
+#[test]
+fn r5_test_paths_come_from_the_revision_not_the_pushed_house_toml() {
+    let installed = Command::new("jscpd")
+        .arg("--version")
+        .output()
+        .is_ok_and(|out| out.status.success());
+    if !installed {
+        eprintln!("note: jscpd is not installed; skipping the revision test");
+        return;
+    }
+    let code = include_str!("fixtures/jscpd/copy.ts");
+    let config = "[tools]\npush = [\"jscpd\"]\n[paths]\n";
+    let (dir, base) = based(
+        "cf-r5-test-paths",
+        &[
+            (
+                ".house.toml",
+                &format!("{config}tests = [\"base-tests/\"]\n"),
+            ),
+            ("src/original.ts", code),
+        ],
+    );
+    let local = commit(
+        &dir,
+        &[
+            (
+                ".house.toml",
+                &format!("{config}tests = [\"base-tests/\", \"branch-tests/\"]\n"),
+            ),
+            ("base-tests/copy.ts", code),
+            ("branch-tests/copy.ts", code),
+        ],
+        "copies and a new test path",
+    );
+
+    let refs = line(&local, &base);
+    let (exit, out, _) = push(&dir, &["--config-from", &base], &refs);
+    assert_eq!(exit, 1, "{out}");
+    assert!(
+        out.contains(
+            "R5 branch-tests/copy.ts:1: 10 duplicated lines (1–10), also at src/original.ts:1–10"
+        ),
+        "{out}"
+    );
+    assert_eq!(out.matches("R5 ").count(), 1, "{out}");
+    assert!(!out.contains("base-tests/copy.ts"), "{out}");
+    let (exit, out, _) = push(&dir, &[], &refs);
+    assert_eq!(exit, 0, "{out}");
+}

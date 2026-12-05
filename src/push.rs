@@ -100,6 +100,8 @@ pub fn merge_refusal(root: &Path, text: &str) -> Result<(), CannotCheck> {
 /// What a push sends: the files to check and the commits (`<base>..<local sha>`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Push {
+    /// The resolved commit all of the pushed refs point to, or none for an empty push.
+    pub(crate) head: Option<String>,
     /// Relative to `root`, `/`-separated, sorted, no repeats; deletes and links dropped.
     pub files: Vec<String>,
     /// Every pushed path but deletes, links kept (`files::not_deleted`).
@@ -132,6 +134,7 @@ pub fn pushed(root: &Path, stdin_text: &str) -> Result<Push, CannotCheck> {
     let lines = parse_lines(stdin_text)?;
     if lines.is_empty() {
         return Ok(Push {
+            head: None,
             files: Vec::new(),
             changed: Vec::new(),
             touched: false,
@@ -178,6 +181,7 @@ pub fn pushed(root: &Path, stdin_text: &str) -> Result<Push, CannotCheck> {
     )?;
     let commits = sent(root, &head, &bases, unbounded)?;
     Ok(Push {
+        head: Some(head),
         commits,
         changed: files::not_deleted(&changes),
         touched: !changes.is_empty(),

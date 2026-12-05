@@ -3,6 +3,8 @@
 //! `check_in` also reads the disk: a changed link named as a folder of a protected
 //! glob (`.cargo` linked to another folder) reaches the protected files through it.
 
+mod package_json;
+
 use crate::adapter::CannotCheck;
 use crate::config;
 use crate::excuses::Date;
@@ -44,7 +46,6 @@ pub static PROTECTED: &[&str] = &[
     "**/deny.toml",
     "**/.cargo/config.toml",
     "**/.cargo/config",
-    "**/package.json",
     "**/eslint.config.js",
     "**/eslint.config.mjs",
     "**/eslint.config.cjs",
@@ -274,6 +275,41 @@ fn unapproved(path: &str) -> Finding {
         tool_rule: "approval".to_string(),
         measure: None,
     }
+}
+
+/// The R9 finding for a `package.json` at `path` whose change touches what decides the
+/// checks (`package_json::guarded`; `None`: no such file on that side), unless the
+/// message has the approval line.
+pub fn check_package_json(
+    path: &str,
+    old: Option<&str>,
+    new: Option<&str>,
+    message: &str,
+) -> Option<Finding> {
+    let parts = package_json::guarded(old, new);
+    if parts.is_empty() || approved(message) {
+        return None;
+    }
+    Some(Finding {
+        what: format!(
+            "package.json changed what decides the checks ({}) without the owner's approval line",
+            parts.join(", ")
+        ),
+        ..unapproved(path)
+    })
+}
+
+/// The guarded parts of a `package.json` change (`package_json::guarded`).
+pub fn package_json_guarded(old: Option<&str>, new: Option<&str>) -> Vec<String> {
+    package_json::guarded(old, new)
+}
+
+/// Whether `path` is a `package.json`, in any folder and, as a case-insensitive
+/// filesystem opens it, any case.
+pub fn is_package_json(path: &str) -> bool {
+    path.rsplit('/')
+        .next()
+        .is_some_and(|name| name.eq_ignore_ascii_case("package.json"))
 }
 
 fn judge(

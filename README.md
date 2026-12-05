@@ -6,8 +6,8 @@
 
 - **A list of rules, not a new checker:** each rule below maps to tools that already exist
   (ruff, cargo fmt, clippy and cargo-deny, SwiftLint, swift format or SwiftFormat,
-  ShellCheck, Prettier, ESLint, tsc, gitleaks, Semgrep, its own size counter, commit-message
-  and approval checks).
+  ShellCheck, Prettier, ESLint, tsc, jscpd, gitleaks, Semgrep, its own size counter,
+  commit-message and approval checks).
   house never re-implements a checker. The tools can change per language and per repo; the
   rule stays.
 - **Running the tools is the easy part.** house also answers the harder question: can I
@@ -28,10 +28,10 @@
 More: [why house, and where it fits](docs/why.md) · [adopt it in an existing project](docs/adopting.md) ·
 [read the weekly review](docs/review.md)
 
-## The rules (✓ checked by 0.2.0)
+## The rules (✓ checked by house)
 
 R1 ✓ Formatted · R2 ✓ Clean: lint, warnings as errors, no secret · R3 ✓ Small: file ≤ 400
-lines, function ≤ 60 · R4 ✓ Simple: complexity ≤ 10 · R5 Not copied · R6 Nothing unused ·
+lines, function ≤ 60 · R4 ✓ Simple: complexity ≤ 10 · R5 ✓ Not copied · R6 Nothing unused ·
 R7 ✓ Tested · R8 ✓ Deterministic tests · R9 ✓ Nothing silenced; fix the root cause ·
 R10 Fast, at every stage · R11 State machine first · R12 Good API design · R13 Modular
 design · R14 Comments say why · R15 One vocabulary · R16 Standard folder layout ·
@@ -47,6 +47,7 @@ R17 ✓ Commit messages are records: `area: what changed`, then Why:, Proof:, Un
 | R2 No secret | gitleaks | gitleaks | gitleaks | gitleaks | gitleaks |
 | R3 Small | size counter; ruff PLR0915 if the repo's ruff settings select it | clippy too_many_lines, size counter | SwiftLint, size counter | size counter | size counter (files); functions only by ESLint max-lines-per-function and max-statements if the repo's config sets them (`house init` gives the rules) |
 | R4 Simple | ruff C901 if the repo's ruff settings select it | clippy too_many_arguments; cognitive_complexity –, not enabled | SwiftLint | – | ESLint complexity, max-depth, max-params and max-nested-callbacks if the repo's config sets them |
+| R5 Not copied | jscpd | jscpd | jscpd | jscpd | jscpd |
 | R7 Tested | [tests] commands, any language | ← | ← | ← | ← |
 | R8 Deterministic tests | Semgrep, 10 rules | Semgrep, 16 rules (8 for tests/, 8 for test modules) | Semgrep, 9 rules (partial parse of #expect/#require) | – | – |
 | R9 Nothing silenced | Semgrep, 6 rules | Semgrep + Cargo.toml lints, 4 rules | Semgrep, 6 rules | Semgrep, 1 rule | Semgrep, 4 rules |
@@ -68,14 +69,29 @@ object is left alone, and Node's `{ skip: true }` test option and a `// prettier
 comment are not reported. They have no R8 rules yet.
 
 Their tools' settings are protected files in any folder, by the names the tools load:
-`package.json` (it can hold `eslintConfig` and `prettier`), `eslint.config.*`,
-`prettier.config.*` and `.prettierrc.*` with a js, mjs, cjs, ts, mts or cts extension
-(`.prettierrc` also bare and as json, yaml, yml, json5 or toml), `tsconfig.json`,
+`eslint.config.*`, `prettier.config.*` and `.prettierrc.*` with a js, mjs, cjs, ts, mts or cts
+extension (`.prettierrc` also bare and as json, yaml, yml, json5 or toml), `tsconfig.json`,
 `tsconfig.*.json` and `.prettierignore`. A `.eslintrc*` or `.eslintignore` is not: house runs
-ESLint only with a flat `eslint.config.*`, which reads neither. A change to `package.json`,
-a dependency bump included, needs the owner's approval line, as a change to `pyproject.toml`
-does. A repo adopted before 0.5.0 keeps its CODEOWNERS (`house init` leaves an existing one
-alone); add these lines to it by hand.
+ESLint only with a flat `eslint.config.*`, which reads neither. A repo adopted before 0.5.0
+keeps its CODEOWNERS (`house init` leaves an existing one alone); add these lines to it by hand.
+
+A `package.json`, in any folder, is judged by what changed in it. These changes need the
+owner's approval line, because each could change which programs the checks run, or how:
+- its `prettier` key (Prettier's settings);
+- any dependency or override (`overrides`, `resolutions`, `pnpm.overrides`) set to something
+  other than a registry version range or dist-tag. That covers a local folder or tarball, git,
+  a URL, an `npm:` alias, `link:` and `workspace:`. It applies to every package, not only the
+  tools, because a config's imports and a tool's parser are code the checks run too;
+- `name` and `workspaces`, which can make a folder of the repo stand in for a package;
+- pnpm's `patchedDependencies` and `packageExtensions`;
+- `packageManager` set to anything but a released version (Corepack would download a URL);
+- the file added, removed, or not readable as a JSON object.
+
+Anything else needs no line: registry version bumps (Dependabot's and Renovate's included),
+new registry dependencies, an `npm:` alias bumped within the same package, and scripts. It is not in CODEOWNERS, which can only go by a file's
+name. Not judged: what a registry version resolves to, which the lockfile and `.npmrc`
+decide, and pnpm settings kept outside package.json (`pnpm-workspace.yaml`, `.pnpmfile.cjs`). Like every approval line, this is a tripwire for changes made in passing. An agent
+can write the line itself, so the owner's review on GitHub stays the guard.
 
 A commit message's `Co-Authored-By:` line is optional, its key read in any case as git reads
 it (GitHub writes `Co-authored-by:`), and only in the final trailer block, the `Key: value`
@@ -108,6 +124,23 @@ brew install house
 ```
 
 The tools themselves come from Homebrew too; [docs/setup.md](docs/setup.md) lists them.
+
+### Upgrading to 0.5.0
+
+`brew upgrade house`. New in 0.5.0: TypeScript and JavaScript (Prettier, ESLint, tsc, the size
+counter), R5 Not copied (jscpd), a `package.json` judged by what changed in it rather than by
+its name, and a `.swiftlint.yml` from `house init` so the Swift formatter's layout passes
+SwiftLint. `house init` leaves files that already exist alone, so a repo adopted earlier takes
+these steps by hand:
+
+- **CODEOWNERS:** delete the `**/package.json` line, so Dependabot's bumps merge without the
+  owner. For a TypeScript repo, add the lines `house init` prints for the tools' settings
+  ([Languages](#languages)).
+- **Swift:** add `trailing_comma`, `opening_brace` and `closure_parameter_position` to the
+  `.swiftlint.yml` `disabled_rules` (or run `house init` where there is none). It is a
+  protected file, so the commit needs the owner's approval line.
+- **R5:** `brew install jscpd`, add `"jscpd"` to the stages in `[tools]`, and excuse the
+  copies already there ([Adopting an existing repo](#adopting-an-existing-repo)).
 
 ## Start a repo
 
@@ -144,10 +177,12 @@ left for the tools; a push with no change skips them. An unknown table or key in
 
 `[house] minimum = "0.2.3"` names the oldest house the rules run on: an older house is a
 "cannot check" naming both versions, and the same or a newer one runs. A house older than
-0.2.3 does not know `[house]`, so it refuses the file as an unknown table.
+0.2.3 does not know `[house]`, so it refuses the file as an unknown table. An older house
+that predates R5 support refuses `jscpd` in `[tools]` as an unknown tool and `[paths] tests`
+as an unknown key.
 
-Each tool gets the files it reads, chosen by extension (`.sh` and `.bash` are shell scripts
-for ShellCheck, r3 and Semgrep). A file with no known extension is
+Tools that take files by name get the files they read, chosen by extension (`.sh` and `.bash`
+are shell scripts for ShellCheck, r3 and Semgrep). A file with no known extension is
 chosen by its first line: `#!/usr/bin/env python3` goes to ruff, ruff format, r3 and Semgrep,
 `#!/bin/sh` or `#!/usr/bin/env bash` to ShellCheck, r3 and Semgrep, and
 `#!/usr/bin/env node` to Prettier, ESLint and r3 (not tsc, which reads only its project's
@@ -174,8 +209,12 @@ one file. `house init` names it, instead of swift format, only in a repo with a 
 at its root, and then writes no `.swift-format`. It runs `swiftformat --lint` on the stage's Swift
 files and reads the repo's own `.swiftformat`, its `--exclude` included.
 
+Both formatters write layout that three default SwiftLint rules reject (`trailing_comma`,
+`opening_brace`, `closure_parameter_position`), so `house init` writes a `.swiftlint.yml` that
+turns those three off when the repo has none anywhere, and otherwise names them to add.
+
 JavaScript and TypeScript code is `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and
-`.cjs`. In a repo with a `package.json` at its root, each of the three tools is the repo's
+`.cjs`. In a repo with a `package.json` at its root, Prettier, ESLint and tsc use the repo's
 own copy, `node_modules/.bin/<tool>`, as its package scripts run it, and only that one: a
 missing one is "cannot check" with the fix `npm install (add <package> to
 devDependencies)`, never a copy found on PATH, whose version the repo did not choose. In a
@@ -235,6 +274,7 @@ to read TypeScript), and an ESLint flat config, `eslint.config.js` (or `.mjs`, `
   TypeScript repo, and writes the rules to add into the starter `.house.toml` as a
   comment: `rules: { "max-lines-per-function": ["error", 60], "max-lines": ["error",
   400] }` (`max-lines` keeps the file limit in editors; house drops it when r3 runs).
+- See [R5 Not copied](#r5-not-copied) for jscpd across languages.
 
 `house init` names the JavaScript tools (prettier, eslint, tsc, with r3 and semgrep) in a
 repo with a `tsconfig.json` or a tracked JavaScript or TypeScript file, not in one with
@@ -244,6 +284,220 @@ Every `Cargo.toml` a stage sends is also read by house itself, whatever `[tools]
 lint set to `allow` (or `expect`) in a `[lints]` or `[workspace.lints]` table silences it for
 the whole crate, so each such entry is an R9 finding at its line. `deny`, `forbid` and `warn`
 are not: under clippy's `-D warnings` a `warn` lint is still an error.
+
+### R5 Not copied
+
+#### What a finding is
+
+house gives one R5 finding per file in the stage with a span reported by jscpd.
+The total counts each reported line in that file once, even when spans overlap.
+The finding starts at the first line of the earliest span and shows the duplicated
+ranges and a few peer locations.
+
+```text
+R5 a.ts:6: 10 duplicated lines (6–15), also at o.ts:5–14. fix: keep one definition and use it from both places. [jscpd]
+```
+
+#### Turning it on
+
+Install it with `brew install jscpd`. In a repo with explicit `[tools]` lists, add
+`"jscpd"` to the stages that should run it. For a repo with tracked code, `house init`
+includes it in the starter `.house.toml` and writes a commented `tests/` example.
+
+Under `[paths]`, `exclude` and `tests` use the same globs and both leave matching
+files out of R5. Use `tests` for paths such as `tests/` or `**/*.test.ts` that other
+tools should still check. jscpd skips a stage whose only code is in those test paths.
+
+#### Adopting an existing repo
+
+Run `house check --all` and give each affected file one R5 excuse. Copy the number
+in “N duplicated lines”, or `measure.value` from `house check --all --json`, into
+`value`. Counting by hand misses surrounding lines that jscpd can include. A
+13-line helper can be reported as 16 to 18 duplicated lines.
+
+Each entry covers one finding by default. A reported total above `value` is a
+finding. As for R3, omitting `value` leaves the size uncapped. Name a deadline
+within 56 days of adoption. Delete stale entries when a file no longer has a
+reported span. Losing the last match can also make the other file's entry stale.
+An excuse is tied to its file path, so moving the file loses its excuse.
+
+Here is `.house-excuses.toml` for the two reported files in the example below.
+Adjust the dates if you run it later.
+
+```toml
+[[excuse]]
+rule = "R5"
+file = "a.ts"
+value = 10
+deadline = "2026-12-20"
+reason = "Extract the shared helper"
+
+[[excuse]]
+rule = "R5"
+file = "o.ts"
+value = 10
+deadline = "2026-12-20"
+reason = "Extract the shared helper"
+```
+
+#### What it does not catch
+
+- **Different formats or tokens.** R5 matches exact copies within one format. It
+  misses a copy from `.ts` into `.js` or `.tsx`. A renamed identifier breaks the
+  exact match at that point.
+- **Short copies.** jscpd requires at least 50 tokens and applies its 8-line
+  threshold to one side of the pair. A reported file can have fewer than eight
+  duplicated lines. Squeezing a copy onto a few lines can hide the match even when
+  the other copy is longer.
+- **Other files and content.** Only tracked files with a recognised code extension
+  or a Python, shell or Node shebang are eligible. Extensions are case-sensitive,
+  so `b.TS` does not select TypeScript. Commit, push and merge compare Git's stored
+  bytes, so a Git LFS path supplies the pointer text.
+
+#### When a change reveals a copy
+
+jscpd does not report every copy. Which ones it reports can depend on file path
+order. Removing, fixing or renaming a file can reveal a real copy in an untouched
+file. That can give the file its first finding or take an already excused file
+above its `value`. A rename with no content change can also reveal a copy in the
+renamed file itself.
+
+`house check --all` reports the copy immediately, so a CI job that runs it can fail
+on the clean-up itself. Commit, push and merge report the copy when its file is in
+the change. A runner using `--stage merge` leaves the untouched file out of that
+clean-up's check. **The revealed copy cannot be excused.** A new entry or a higher
+`value` grows the list, so the copy has to be fixed.
+
+In the 2026-11-29 review of this repo's Rust code, 14 of 159 single-file deletions
+or renames revealed a copy. In `src/` alone, none of 55 removals did. These are
+measurements from one repo.
+
+<details>
+<summary>Reproduce the path-order example</summary>
+
+In an empty folder run `git init` and save these four files. The exact line breaks
+and surrounding code matter.
+
+**`.house.toml`**
+
+```toml
+[tools]
+commit = ["jscpd"]
+push = ["jscpd"]
+```
+
+**`a.ts`**
+
+```typescript
+export function only_a_0(value_a: number): number {
+  const scaled_a = value_a * 3 + 7;
+  return scaled_a - 0;
+}
+
+export function summarizeRows(rows: Array<{ id: string; total: number }>): string {
+  let sum = 0;
+  const ids: string[] = [];
+  for (const row of rows) {
+    sum += row.total;
+    ids.push(row.id);
+  }
+  const average = rows.length === 0 ? 0 : sum / rows.length;
+  return `${ids.join(",")} -> ${average.toFixed(2)}`;
+}
+```
+
+**`c.ts`**
+
+```typescript
+export function pasted(rows: Array<{ id: string; total: number }>, sum = 0) {
+  const ids: string[] = [];
+  for (const row of rows) {
+    sum += row.total;
+    ids.push(row.id);
+  }
+  const average = rows.length === 0 ? 0 : sum / rows.length;
+  return `${ids.join(",")} -> ${average.toFixed(2)}`;
+
+  console.log("own ending");
+}
+```
+
+**`o.ts`**
+
+```typescript
+import { readFile, writeFile } from "node:fs/promises";
+import { join, dirname } from "node:path";
+import { createHash } from "node:crypto";
+
+export function summarizeRows(rows: Array<{ id: string; total: number }>): string {
+  let sum = 0;
+  const ids: string[] = [];
+  for (const row of rows) {
+    sum += row.total;
+    ids.push(row.id);
+  }
+  const average = rows.length === 0 ? 0 : sum / rows.length;
+  return `${ids.join(",")} -> ${average.toFixed(2)}`;
+}
+
+export function only_o_0(value_o: number): number {
+  const scaled_o = value_o * 3 + 7;
+  return scaled_o - 0;
+}
+```
+
+Run `git add .house.toml a.ts c.ts o.ts` and `house check --all`. It exits 1
+with findings in `a.ts` and `o.ts`, each for 10 duplicated lines. The seven lines
+copied into `c.ts` are still hidden. Save the adoption list above as
+`.house-excuses.toml`, stage it with `git add .house-excuses.toml`, and run
+`house check --all` again. It exits 0.
+
+```text
+house all: nothing to fix, 2 excused (0.1 s)
+```
+
+Commit the starting state with `git commit -m "docs: save the R5 example"`.
+Then run `git rm a.ts` to stage just the deletion. `house check --stage commit`
+says “nothing to fix” and exits 0. `house check --all` exits 1 with the stale
+`a.ts` entry and the newly reported span in untouched `c.ts`, which has nine
+lines including its surroundings.
+
+```text
+house all: 2 to fix, 1 excused (0.1 s)
+R9 .house-excuses.toml: stale excuse: R5 a.ts matches no finding. fix: delete it from .house-excuses.toml. [house excuse-stale]
+R5 c.ts:2: 9 duplicated lines (2–10), also at o.ts:7–14. fix: keep one definition and use it from both places. [jscpd]
+```
+
+</details>
+
+#### Swapping copies in an excused file
+
+An excused file can swap one copy for another and keep its excuse if its reported
+line total stays within its cap. Packing more copied code onto the same lines can
+also fit the cap. When jscpd reports the new match, `house check --all` gives its
+unexcused source file a finding. Fix the copy because the list cannot grow to
+cover that file.
+
+#### How it runs
+
+house takes jscpd from PATH only and uses its own config so a repo file cannot
+switch the check off. It does not use the repo's `.jscpd.json` or look in
+`node_modules/.bin/jscpd` as a local override. It sets jscpd's size limit to the
+largest byte count the tool accepts so a large file is compared like any other.
+
+At commit, R5 compares eligible files in the index. At push and merge it compares
+the pushed commit's tree. `house check --all` compares eligible tracked files
+present in the working tree. If a changed file being checked differs in the
+working copy from what is staged or pushed, house reports “cannot check” (exit 2).
+
+house copies eligible sources and reads jscpd's JSON report in a private temporary
+directory outside the repo. A normal run removes it. A run killed by a signal can
+leave copied sources behind. In the temporary copies, house changes the spelling of
+`jscpd:ignore-start` and `jscpd:ignore-end`, preserving byte lengths and line
+numbers. The markers have no effect and the repo files keep their original contents.
+
+The `git cat-file --batch` process that reads blobs runs outside house's tool
+time limit. Verified with jscpd 5.4.3. Raw non-UTF-8 Git filenames are unverified.
 
 ## The reply
 
@@ -265,7 +519,8 @@ most 56 days after that day (after today for a new entry).
 An excuse covers at most `count` findings of its rule in its file (and naming its `symbol`,
 when it gives one); `count` is 1 when the entry gives none. A matching finding beyond the
 count is to fix, so a new suppression beside an excused one is reported, though the list
-has not changed. Raising a count is the list growing.
+has not changed. Raising a count is the list growing. Excuses for every rule use the
+recorded file path. Moving an excused file with `git mv` loses the excuse at the new path.
 
 The list may only shrink: an entry added since the base (HEAD at commit, the push base at
 push), or a deadline moved later, is a finding. The first list, added where the base has
@@ -375,7 +630,7 @@ never a build of the pull request, which would judge its own change. The shas co
 - name: Install house and the tools it runs
   run: |
     brew tap flight-william/housekeeper https://github.com/flight-william/housekeeper
-    brew install house gitleaks semgrep
+    brew install house gitleaks semgrep jscpd
 - name: house check --stage merge
   if: github.event_name == 'pull_request'
   env:
@@ -411,12 +666,14 @@ runner folder's `.env`, then restart the runner service.
 
 ## Known limits
 
+- [R5 can reveal old copies after a path-order change](#when-a-change-reveals-a-copy).
+
 For a later release:
 
-- Every file a tool checks goes on one command line, so a stage whose file names pass the
-  system's argument limit (1 MB on macOS; likeliest at push, after a mass rename or a vendor
-  import) is a cannot-check, "Argument list too long", for that tool. 0.4.0 ran SwiftLint
-  with no paths in a repo with a `.swiftlint.yml`, so there it was not.
+- Tools that take files by name get those arguments on one command line. A stage whose
+  file names pass the system's argument limit (1 MB on macOS; likeliest at push, after a mass
+  rename or a vendor import) is a cannot-check, "Argument list too long", for that tool.
+  0.4.0 ran SwiftLint with no paths in a repo with a `.swiftlint.yml`, so there it was not.
 - A staged Swift file outside `.swiftlint.yml`'s `included:` is linted, as described under
   Start a repo; list its folder under `excluded:` to keep it out.
 - That SwiftLint does not lint a file the stage did not touch is shown by its command line

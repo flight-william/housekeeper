@@ -117,6 +117,14 @@ pub fn git_env() -> Vec<(String, String)> {
         .collect()
 }
 
+pub(crate) fn strip_git_env(command: &mut std::process::Command) {
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(key);
+        }
+    }
+}
+
 /// Run git with GIT_* stripped and `GIT_ENV` set; used for the file list, HEAD, the
 /// hooks folder and the commits.
 pub fn git(root: &Path, args: &[&str]) -> Result<Output, CannotCheck> {
@@ -170,11 +178,7 @@ fn run_inner(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("GIT_") {
-            command.env_remove(key);
-        }
-    }
+    strip_git_env(&mut command);
     command.envs(env.iter().map(|(key, value)| (key, value)));
     if group {
         command.process_group(0);

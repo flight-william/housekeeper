@@ -18,6 +18,7 @@
 //!
 //! [paths]
 //! exclude = ["tests/fixtures/"]     # never handed to a tool (`files::without_excluded`)
+//! tests = ["tests/", "**/*.test.ts"] # left out of R5's comparison
 //!
 //! [tests]                           # the test step (`tests_step`), after the tools
 //! commit = [["cargo", "test", "--offline"]]   # each a program and its arguments, no shell
@@ -142,6 +143,9 @@ pub fn tests_for(config: &Config, stage: Stage) -> &[Vec<String>] {
 pub struct Paths {
     #[serde(default)]
     pub exclude: Vec<String>,
+    /// Test paths, with the same prefix globs as `exclude`. Only R5 skips these.
+    #[serde(default)]
+    pub tests: Vec<String>,
 }
 
 /// `[protected]`: globs only the owner may change, on top of `approval::PROTECTED`.

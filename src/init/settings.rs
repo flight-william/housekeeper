@@ -3,7 +3,9 @@
 //! style into thousands of findings.
 //!
 //! Today that is `.swift-format`, with the indentation most of the repo's Swift files
-//! use (a number of spaces, or tabs), and swift-format's defaults for the rest.
+//! use (a number of spaces, or tabs), and swift-format's defaults for the rest; and
+//! `.swiftlint.yml`, turning off the three SwiftLint rules that reject the formatter's
+//! own layout.
 
 use crate::adapter::CannotCheck;
 use crate::files::tracked;
@@ -18,6 +20,64 @@ pub const SWIFTFORMAT: &str = ".swiftformat";
 /// Whether the repo formats with SwiftFormat, not Apple's swift format.
 pub fn uses_swiftformat(root: &Path) -> bool {
     root.join(SWIFTFORMAT).is_file()
+}
+
+pub const SWIFTLINT: &str = ".swiftlint.yml";
+
+/// The default SwiftLint rules that reject what Apple's swift format and SwiftFormat
+/// write with their defaults: a trailing comma in a multi-line collection, an opening
+/// brace on its own line after a wrapped declaration, closure parameters on the line
+/// after the brace (tests/swift_layout.rs, on each formatter's own output). The
+/// formatter owns layout, so the formatter house says to run must pass the linter.
+pub const LAYOUT_RULES: [&str; 3] = [
+    "trailing_comma",
+    "opening_brace",
+    "closure_parameter_position",
+];
+
+/// The line to print about `.swiftlint.yml`, or `None` when the repo has no Swift file.
+/// Written only when absent: a repo's own SwiftLint settings are its choice, and it is
+/// told the rules to turn off instead.
+pub fn swiftlint(root: &Path) -> Result<Option<String>, CannotCheck> {
+    let files = tracked(root)?;
+    if !files.iter().any(|f| f.ends_with(".swift")) {
+        return Ok(None);
+    }
+    let rules = LAYOUT_RULES.join(", ");
+    let path = root.join(SWIFTLINT);
+    // Any SwiftLint settings in the repo, at the root or in a folder: a root file's
+    // `disabled_rules` would pass down into a folder's own settings and override them.
+    let theirs = if path.exists() {
+        Some(SWIFTLINT.to_string())
+    } else {
+        files.into_iter().find(|f| {
+            f.rsplit('/')
+                .next()
+                .is_some_and(|name| name.eq_ignore_ascii_case(SWIFTLINT))
+        })
+    };
+    if let Some(theirs) = theirs {
+        return Ok(Some(format!(
+            "house init: {theirs} already exists; left as it is. The Swift formatter's \
+             layout fails these SwiftLint rules, so add them to its disabled_rules (or, \
+             where it lists only_rules, leave them out of that list): {rules}"
+        )));
+    }
+    let list: String = LAYOUT_RULES.iter().map(|r| format!("  - {r}\n")).collect();
+    let text = format!(
+        "# Written by house init. The formatter owns layout: swift format and SwiftFormat\n\
+         # write code these rules reject (a trailing comma in a multi-line collection, a\n\
+         # brace on its own line after a wrapped declaration, closure parameters on the\n\
+         # next line).\n\
+         disabled_rules:\n{list}"
+    );
+    std::fs::write(&path, text).map_err(|e| CannotCheck {
+        what: format!("{} cannot be written: {e}", path.display()),
+        fix: "check the folder's permissions".into(),
+    })?;
+    Ok(Some(format!(
+        "house init: wrote {SWIFTLINT}: SwiftLint leaves layout to the formatter ({rules} off)"
+    )))
 }
 
 /// One file's indentation step.

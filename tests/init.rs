@@ -151,7 +151,7 @@ fn starter_tools(name: &str, files: &[(&str, &str)]) -> String {
 }
 
 #[test]
-fn a_typescript_repo_starts_with_prettier_eslint_tsc_r3_gitleaks_and_semgrep() {
+fn a_typescript_repo_starts_with_prettier_eslint_tsc_r3_gitleaks_semgrep_and_jscpd() {
     let line = starter_tools(
         "init-ts",
         &[
@@ -162,7 +162,7 @@ fn a_typescript_repo_starts_with_prettier_eslint_tsc_r3_gitleaks_and_semgrep() {
     );
     assert_eq!(
         line,
-        r#"commit = ["prettier", "eslint", "tsc", "gitleaks", "semgrep", "r3"]"#
+        r#"commit = ["prettier", "eslint", "tsc", "gitleaks", "semgrep", "r3", "jscpd"]"#
     );
 }
 
@@ -186,7 +186,7 @@ fn a_javascript_file_names_the_javascript_tools() {
     );
     assert_eq!(
         line,
-        r#"commit = ["prettier", "eslint", "tsc", "gitleaks", "semgrep", "r3"]"#
+        r#"commit = ["prettier", "eslint", "tsc", "gitleaks", "semgrep", "r3", "jscpd"]"#
     );
 }
 
@@ -199,7 +199,7 @@ fn a_package_json_alone_is_not_a_javascript_repo() {
     );
     assert_eq!(
         line,
-        r#"commit = ["ruff", "ruff-format", "gitleaks", "semgrep", "r3"]"#
+        r#"commit = ["ruff", "ruff-format", "gitleaks", "semgrep", "r3", "jscpd"]"#
     );
 }
 
@@ -242,4 +242,16 @@ fn a_python_repo_is_not_told_about_eslint() {
     let (said, cfg) = init_said("init-py-r3", &[("main.py", "x = 1\n")]);
     assert!(!cfg.contains("max-lines"), "{cfg}");
     assert!(!said.iter().any(|l| l.contains("ESLint")), "{said:?}");
+}
+
+#[test]
+fn a_starter_with_jscpd_shows_how_to_exclude_test_paths() {
+    let example = "# [paths]\n# tests = [\"tests/\"]";
+    let (_, cfg) = init_said("init-r5-paths", &[("main.py", "x = 1\n")]);
+    assert!(cfg.contains(example), "{cfg}");
+    assert!(!cfg.contains("**/*.test.ts"), "{cfg}");
+    assert!(house::config::parse(&cfg).unwrap().paths.tests.is_empty());
+
+    let (_, cfg) = init_said("init-r5-no-code", &[("README.md", "project\n")]);
+    assert!(!cfg.contains(example), "{cfg}");
 }

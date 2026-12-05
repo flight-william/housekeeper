@@ -32,7 +32,7 @@ jobs:
           rustup show
 
       - name: Install the tools house runs
-        run: brew install ruff semgrep gitleaks shellcheck swiftlint
+        run: brew install ruff semgrep gitleaks shellcheck swiftlint jscpd
 
       - name: cargo fmt
         run: cargo fmt --check
