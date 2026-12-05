@@ -299,6 +299,16 @@ pub(crate) fn without_links(root: &Path, files: Vec<String>) -> Vec<String> {
         .collect()
 }
 
+/// What a whole-repo look hands the tools (`check --all`, `house tools`): the files of
+/// `tracked` still in the working copy, links and `exclude` dropped.
+pub fn whole_repo(root: &Path, tracked: Vec<String>, exclude: &[String]) -> Vec<String> {
+    let present = without_links(root, tracked)
+        .into_iter()
+        .filter(|f| root.join(f).is_file())
+        .collect();
+    without_excluded(present, exclude)
+}
+
 /// Every tracked file, for `house init` to see which tools the repo needs.
 pub fn tracked(root: &Path) -> Result<Vec<String>, CannotCheck> {
     Ok(split_nul(&git(root, &["ls-files", "-z"])?.stdout))

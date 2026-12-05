@@ -184,14 +184,8 @@ fn starter_config(root: &Path, all: Vec<Box<dyn Adapter>>) -> Result<Vec<String>
         files,
         push_range: None,
     };
-    // A JavaScript or TypeScript repo: a tsconfig.json (so its tools are listed before
-    // its first code file is) or a JS/TS file. Not a package.json alone: a Python or
-    // Rust repo may hold one for a tool it runs.
-    let node = ctx.files.iter().any(|f| {
-        Path::new(f).file_name() == Some("tsconfig.json".as_ref())
-            || JS_EXTENSIONS.iter().any(|ext| f.ends_with(ext))
-    });
-    let names = starter_tools(&ctx, &all, node);
+    let node = node_repo(&ctx);
+    let names = starter_tools(&ctx, &all);
     let test_paths = if names.contains(&"jscpd") {
         "\n# To leave test paths out of R5, uncomment and adapt this example.\n\
          # [paths]\n\
@@ -220,7 +214,28 @@ fn starter_config(root: &Path, all: Vec<Box<dyn Adapter>>) -> Result<Vec<String>
         .collect())
 }
 
-fn starter_tools(ctx: &Context, all: &[Box<dyn Adapter>], node: bool) -> Vec<&'static str> {
+/// A JavaScript or TypeScript repo: a tsconfig.json (so its tools are listed before
+/// its first code file is) or a JS/TS file. Not a package.json alone: a Python or
+/// Rust repo may hold one for a tool it runs.
+fn node_repo(ctx: &Context) -> bool {
+    ctx.files.iter().any(|f| {
+        Path::new(f).file_name() == Some("tsconfig.json".as_ref())
+            || JS_EXTENSIONS.iter().any(|ext| f.ends_with(ext))
+    })
+}
+
+/// Whether the repo has files for `adapter`: its own input, or, in a JavaScript or
+/// TypeScript repo, one of the tools such a repo needs before its first code file.
+/// One rule for `house init`'s starter list and `house tools`.
+pub fn has_files_for(adapter: &dyn Adapter, ctx: &Context) -> bool {
+    let node_tool = matches!(
+        adapter.name(),
+        "prettier" | "eslint" | "tsc" | "semgrep" | "r3"
+    );
+    (node_tool && node_repo(ctx)) || adapter.has_starter_input(ctx)
+}
+
+fn starter_tools(ctx: &Context, all: &[Box<dyn Adapter>]) -> Vec<&'static str> {
     // A repo that formats with SwiftFormat names it instead of swift format: two
     // formatters must not meet on one file.
     let swiftformat = settings::uses_swiftformat(&ctx.root);
@@ -229,11 +244,8 @@ fn starter_tools(ctx: &Context, all: &[Box<dyn Adapter>], node: bool) -> Vec<&'s
         "swift-format" => !swiftformat,
         _ => a.runs_by_default(),
     };
-    let node_tool = |a: &dyn Adapter| {
-        node && matches!(a.name(), "prettier" | "eslint" | "tsc" | "semgrep" | "r3")
-    };
     all.iter()
-        .filter(|a| starter(a.as_ref()) && (node_tool(a.as_ref()) || a.has_starter_input(ctx)))
+        .filter(|a| starter(a.as_ref()) && has_files_for(a.as_ref(), ctx))
         .map(|a| a.name())
         .collect()
 }

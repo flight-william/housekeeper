@@ -1,7 +1,7 @@
 //! `house check --stage commit|push|merge [--json]`, `house check --all [--json]`,
 //! `house commit-msg <file>`,
 //! `house review [--from D] [--to D] [--repo R] [--json]`,
-//! `house init [--owner @user]`, `house --version`. Arguments are parsed by hand.
+//! `house init [--owner @user]`, `house tools`, `house --version`. Arguments are parsed by hand.
 //! The cli is the only place that reads the clock: for the excuse list's "today",
 //! and for the last day `house review` covers when `--to` is not given.
 
@@ -27,7 +27,7 @@ use stage::{Mode, check_from};
 use std::path::Path;
 use std::time::SystemTime;
 
-pub const USAGE: &str = "usage: house check --stage commit|push|merge [--json] | house check --stage push|merge --config-from <rev> [--json] | house check --all [--json] | house commit-msg <message file> | house review [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--repo <path or name>] [--json] | house init [--owner @user] | house --version";
+pub const USAGE: &str = "usage: house check --stage commit|push|merge [--json] | house check --stage push|merge --config-from <rev> [--json] | house check --all [--json] | house commit-msg <message file> | house review [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--repo <path or name>] [--json] | house init [--owner @user] | house tools | house --version";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Cmd {
@@ -44,6 +44,7 @@ pub enum Cmd {
         file: String,
     },
     Init,
+    Tools,
     InitOwner {
         owner: String,
     },
@@ -62,6 +63,7 @@ pub fn parse(args: &[String]) -> Result<Cmd, String> {
     match args.as_slice() {
         ["--version"] | ["-V"] | ["version"] => Ok(Cmd::Version),
         ["init"] => Ok(Cmd::Init),
+        ["tools"] => Ok(Cmd::Tools),
         ["init", "--owner", owner] if owner.starts_with('@') && owner.len() > 1 => {
             Ok(Cmd::InitOwner {
                 owner: owner.to_string(),
@@ -128,6 +130,7 @@ pub fn main(args: &[String], cwd: &Path) -> i32 {
             0
         }
         Ok(Cmd::Init) => run_init(cwd, None),
+        Ok(Cmd::Tools) => run_tools(cwd),
         Ok(Cmd::InitOwner { owner }) => run_init(cwd, Some(&owner)),
         Ok(Cmd::CommitMsg { file }) => commit_msg(cwd, &file),
         Ok(Cmd::Check {
@@ -142,6 +145,24 @@ pub fn main(args: &[String], cwd: &Path) -> i32 {
             repo,
             json,
         }) => run_review(cwd, from, to, repo.as_deref(), json),
+    }
+}
+
+/// `house tools`: 0 when every needed tool is installed, 1 when one is missing, 2 when
+/// the repo or its `.house.toml` cannot be read.
+fn run_tools(cwd: &Path) -> i32 {
+    let path = std::env::var("PATH").ok();
+    match crate::tools::report(cwd, path.as_deref()) {
+        Ok(report) => {
+            crate::tools::lines(&report)
+                .iter()
+                .for_each(|l| println!("{l}"));
+            i32::from(report.needed.iter().any(|n| n.missing.is_some()))
+        }
+        Err(c) => {
+            println!("house tools: cannot: {}. fix: {}", c.what, c.fix);
+            2
+        }
     }
 }
 

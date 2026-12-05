@@ -176,12 +176,7 @@ fn settings_case(root: &Path, changed: &[String], rules: &Rules) -> Option<ToolR
 /// Every tracked path, links and all, is what the policy checks judge.
 fn every_file(root: &Path, exclude: &[String]) -> Result<files::Scope, CannotCheck> {
     let changed = files::tracked(root)?;
-    let tracked = files::without_links(root, changed.clone());
-    let present = tracked
-        .into_iter()
-        .filter(|f| root.join(f).is_file())
-        .collect();
-    let files = files::without_excluded(present, exclude);
+    let files = files::whole_repo(root, changed.clone(), exclude);
     Ok(files::Scope {
         run_tests: !files.is_empty(),
         files,

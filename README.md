@@ -123,7 +123,9 @@ brew tap flight-william/housekeeper https://github.com/flight-william/housekeepe
 brew install house
 ```
 
-The tools themselves come from Homebrew too; [docs/setup.md](docs/setup.md) lists them.
+The tools themselves come from Homebrew too. Install only the ones a repo needs: `house tools`
+in the repo lists them ([Start a repo](#start-a-repo)), and [docs/setup.md](docs/setup.md) has
+the full table.
 
 ### Upgrading to 0.5.0
 
@@ -147,10 +149,23 @@ these steps by hand:
 ```sh
 cd your-repo
 house init
+house tools
 ```
 
 `house init` writes `.house.toml` (the tools per stage), CODEOWNERS for the protected files
-and the git hooks. Commit them. Files listed under `[paths] exclude` in `.house.toml`
+and the git hooks. Commit them. `house tools` then lists the tools this repo needs, each
+installed or missing with its install line, and ends with one `brew install` line for the
+missing Homebrew ones. A tool is needed when the commit or the push stage would run it and
+the repo's tracked files (less `[paths] exclude`) include one it checks, so a TypeScript repo
+is not asked for ruff, and `.house.toml`'s tools with no such file are listed as not needed. A
+commit that stages no file for a needed tool still skips it. It installs nothing. It exits 0
+when nothing is missing, 1 when something is, and 2 when the repo or its `.house.toml` cannot
+be read (an unknown tool name among them). It looks for each tool's program where a check
+runs it from: PATH, or, in a Node package, only the repo's `node_modules/.bin`. It does not
+try the program, so a `cargo` without clippy, or a `swift` without `swift format`, counts as
+installed.
+
+Files listed under `[paths] exclude` in `.house.toml`
 (prefix globs, such as `tests/fixtures/`) are never handed to a tool, and a finding a tool
 reports on one anyway is dropped: gitleaks reads the git history, not the files it is handed,
 so an excluded vendored file is not scanned for secrets either. The exclusion is judged
