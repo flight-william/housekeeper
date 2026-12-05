@@ -324,7 +324,25 @@ fn the_binary_on_a_first_push_counts_every_excuse_as_growth() {
     let (code, text) = house_push(&dir, &line(&local, ZERO));
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("excuse list grew: R3 src/old.py."), "{text}");
-    // Nothing pushed: no growth to judge.
+    // No ref lines: refused, not passed (owner, 2026-12-05, Phase 0; this said exit 0
+    // before). `a_push_with_no_ref_lines_is_refused_not_passed` holds the rule.
     let (code, text) = house_push(&dir, "");
-    assert_eq!(code, 0, "{text}");
+    assert_eq!(code, 2, "{text}");
+}
+
+/// Owner, 2026-12-05 ("approve the plan order", Phase 0): a push with no ref lines on
+/// stdin, and stdin not a terminal, is refused, never passed: before, it ran no test
+/// and exited 0, so a hook fed nothing let every push through unchecked. A push that
+/// only deletes a branch still has its line and still passes.
+#[test]
+fn a_push_with_no_ref_lines_is_refused_not_passed() {
+    let dir = repo("push-no-refs");
+    let local = commit(&dir, &[(".house.toml", "[tools]\npush = []\n")], "config");
+    for empty in ["", "\n", "  \n\n"] {
+        let (code, text) = house_push(&dir, empty);
+        assert_eq!(code, 2, "{empty:?}: {text}");
+        assert!(text.contains("no refs: nothing proves this push"), "{text}");
+    }
+    let (code, text) = house_push(&dir, &line(ZERO, &local));
+    assert_eq!(code, 0, "a delete-only push: {text}");
 }

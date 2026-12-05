@@ -187,7 +187,11 @@ stop happens when house itself ends while a suite runs, by Ctrl-C, SIGTERM, SIGH
 SIGKILL, and house ends with that signal. Being in its own group, a suite cannot read the
 terminal: one that asks for a password or a passphrase waits until the limit. At push the
 tests run whenever the push changes anything, a deletion alone included, though no file is
-left for the tools; a push with no change skips them. An unknown table or key in
+left for the tools; a push with no change skips them. A push stage given no ref line at all,
+with stdin not a terminal, is a "cannot check" (exit 2, "no refs: nothing proves this push"):
+git's pre-push hook gives a line for every ref, so none means house was not fed the push.
+Before 0.5.1 it ran nothing and passed. Run by hand from a terminal, it checks HEAD as a new
+branch, as before. An unknown table or key in
 `.house.toml` is a "cannot check" naming it.
 
 `[house] minimum = "0.2.3"` names the oldest house the rules run on: an older house is a

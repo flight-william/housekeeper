@@ -4,7 +4,7 @@ use crate::adapter::{CannotCheck, JS_EXTENSIONS, Language, SHELL_EXTENSIONS, Sta
 use crate::approval::glob_matches;
 use crate::run::git;
 use std::collections::BTreeMap;
-use std::io::{BufRead, IsTerminal, Read};
+use std::io::{BufRead, Read};
 use std::path::{Path, PathBuf};
 
 mod text;
@@ -143,7 +143,7 @@ pub fn for_stage_excluding(
             })
         }
         Stage::Push | Stage::Merge => {
-            let text = push_text(root)?;
+            let text = crate::push::stdin_lines(root, stage)?;
             if stage == Stage::Merge {
                 crate::push::merge_refusal(root, &text)?;
             }
@@ -165,24 +165,6 @@ pub fn for_stage_excluding(
             })
         }
     }
-}
-
-/// The push lines: stdin, or with stdin a terminal (a run by hand) HEAD as a new branch.
-fn push_text(root: &Path) -> Result<String, CannotCheck> {
-    let stdin = std::io::stdin();
-    if stdin.is_terminal() {
-        let head = git(root, &["rev-parse", "HEAD"])?.stdout.trim().to_string();
-        return Ok(format!("HEAD {head} HEAD {}\n", "0".repeat(head.len())));
-    }
-    let mut text = String::new();
-    stdin
-        .lock()
-        .read_to_string(&mut text)
-        .map_err(|e| CannotCheck {
-            what: format!("push lines on stdin could not be read: {e}"),
-            fix: "run house check --stage push from git's pre-push hook".into(),
-        })?;
-    Ok(text)
 }
 
 /// `files` without those under an `exclude` entry (`.house.toml` `[paths]`). An

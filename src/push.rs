@@ -3,12 +3,42 @@
 //! git's pre-push hook gets one line per ref on stdin:
 //! `<local ref> <local sha> <remote ref> <remote sha>`. Stdin of only
 //! newlines is an empty push; a zero local sha is a delete (skipped); a zero
-//! remote sha is a new branch on the remote.
+//! remote sha is a new branch on the remote. At the push stage, stdin with no line at
+//! all is refused (`stdin_lines`): house was not fed the push.
 
-use crate::adapter::CannotCheck;
+use crate::adapter::{CannotCheck, Stage};
 use crate::files::{self, Change, split_nul};
 use crate::run::git;
+use std::io::{IsTerminal, Read};
 use std::path::Path;
+
+/// The push lines: stdin, or with stdin a terminal (a run by hand) HEAD as a new
+/// branch. Fails closed at the push stage: git's pre-push hook gives a line per ref,
+/// so none means house was not fed the push and nothing proves it (owner, 2026-12-05).
+pub(crate) fn stdin_lines(root: &Path, stage: Stage) -> Result<String, CannotCheck> {
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        let head = git(root, &["rev-parse", "HEAD"])?.stdout.trim().to_string();
+        return Ok(format!("HEAD {head} HEAD {}\n", "0".repeat(head.len())));
+    }
+    let mut text = String::new();
+    stdin
+        .lock()
+        .read_to_string(&mut text)
+        .map_err(|e| CannotCheck {
+            what: format!("push lines on stdin could not be read: {e}"),
+            fix: "run house check --stage push from git's pre-push hook".into(),
+        })?;
+    if stage == Stage::Push && text.trim().is_empty() {
+        return Err(CannotCheck {
+            what: "no refs: nothing proves this push".into(),
+            fix: "run house check --stage push from git's pre-push hook, which feeds the \
+                  refs on stdin, or by hand from a terminal"
+                .into(),
+        });
+    }
+    Ok(text)
+}
 
 /// The branch a new branch is compared with: `git merge-base <this> <local sha>`.
 pub const NEW_BRANCH_BASE: &str = "origin/main";

@@ -39,8 +39,9 @@ fn no_ref_line_a_delete_or_an_empty_range_cannot_check() {
     );
     assert_eq!(out.code, 2, "{}", out.out);
     assert!(out.out.contains("no commit to judge"), "{}", out.out);
-    // Push keeps an empty push as nothing to fix.
-    assert_eq!(run(&dir, "push", &args, "", &[]).code, 0);
+    // Push refuses an empty push too: no ref lines prove no push (owner, 2026-12-05,
+    // Phase 0; it was nothing to fix before).
+    assert_eq!(run(&dir, "push", &args, "", &[]).code, 2);
 }
 
 #[test]
