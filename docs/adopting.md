@@ -46,7 +46,9 @@ brew tap flight-william/housekeeper https://github.com/flight-william/housekeepe
 brew install house
 ```
 
-The tools house calls come from Homebrew too; [setup](setup.md) lists them.
+The tools house calls come from Homebrew too; [setup](setup.md) lists them. A repo adopted
+before 0.5.0 takes the steps in the README's
+[Upgrading to 0.5.0](../README.md#upgrading-to-050).
 
 ### 2. Run `house init`
 

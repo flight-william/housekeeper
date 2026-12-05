@@ -125,6 +125,23 @@ brew install house
 
 The tools themselves come from Homebrew too; [docs/setup.md](docs/setup.md) lists them.
 
+### Upgrading to 0.5.0
+
+`brew upgrade house`. New in 0.5.0: TypeScript and JavaScript (Prettier, ESLint, tsc, the size
+counter), R5 Not copied (jscpd), a `package.json` judged by what changed in it rather than by
+its name, and a `.swiftlint.yml` from `house init` so the Swift formatter's layout passes
+SwiftLint. `house init` leaves files that already exist alone, so a repo adopted earlier takes
+these steps by hand:
+
+- **CODEOWNERS:** delete the `**/package.json` line, so Dependabot's bumps merge without the
+  owner. For a TypeScript repo, add the lines `house init` prints for the tools' settings
+  ([Languages](#languages)).
+- **Swift:** add `trailing_comma`, `opening_brace` and `closure_parameter_position` to the
+  `.swiftlint.yml` `disabled_rules` (or run `house init` where there is none). It is a
+  protected file, so the commit needs the owner's approval line.
+- **R5:** `brew install jscpd`, add `"jscpd"` to the stages in `[tools]`, and excuse the
+  copies already there ([Adopting an existing repo](#adopting-an-existing-repo)).
+
 ## Start a repo
 
 ```sh
