@@ -13,7 +13,7 @@ pub enum Place {
     Repo,
 }
 
-/// A measured value with its unit and limit, for rules that count (R3, R4, R7).
+/// A measured value with its unit and the tool's threshold.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Measure {
     pub value: f64,

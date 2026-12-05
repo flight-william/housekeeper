@@ -5,7 +5,7 @@
 //! The script folder is `$HOUSE_SCRIPTS_DIR` when set, else this crate's `scripts`.
 //! Functions of .rs and .swift files come from clippy and SwiftLint, not here.
 
-use super::Exits;
+use super::{Exits, script_path};
 use crate::adapter::{Adapter, CannotCheck, Command, Context, JS_EXTENSIONS, Output};
 use crate::finding::{Finding, Measure, Place};
 use serde::Deserialize;
@@ -22,12 +22,6 @@ const EXITS: Exits = Exits {
 /// The extensions r3 counts, with `JS_EXTENSIONS`; scripts/r3_count.py must count each
 /// (tests/r3.rs runs it over one file per extension).
 pub const EXTENSIONS: [&str; 5] = [".py", ".sh", ".bash", ".rs", ".swift"];
-
-fn script_path() -> String {
-    let dir = std::env::var("HOUSE_SCRIPTS_DIR")
-        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/scripts").to_string());
-    format!("{}/r3_count.py", dir.trim_end_matches('/'))
-}
 
 #[derive(Deserialize)]
 struct Line {
@@ -68,7 +62,7 @@ impl Adapter for R3 {
         if files.is_empty() {
             return None;
         }
-        let mut args = vec!["-I".to_string(), script_path()];
+        let mut args = vec!["-I".to_string(), script_path("r3_count.py")];
         args.extend(files);
         Some(Command {
             program: "python3".to_string(),

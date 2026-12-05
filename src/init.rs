@@ -183,14 +183,6 @@ fn starter_config(root: &Path, all: Vec<Box<dyn Adapter>>) -> Result<Vec<String>
         files,
         push_range: None,
     };
-    // A repo that formats with SwiftFormat names it instead of swift format: two
-    // formatters must not meet on one file.
-    let swiftformat = settings::uses_swiftformat(root);
-    let starter = |a: &dyn Adapter| match a.name() {
-        "swiftformat" => swiftformat,
-        "swift-format" => !swiftformat,
-        _ => a.runs_by_default(),
-    };
     // A JavaScript or TypeScript repo: a tsconfig.json (so its tools are listed before
     // its first code file is) or a JS/TS file. Not a package.json alone: a Python or
     // Rust repo may hold one for a tool it runs.
@@ -198,33 +190,51 @@ fn starter_config(root: &Path, all: Vec<Box<dyn Adapter>>) -> Result<Vec<String>
         Path::new(f).file_name() == Some("tsconfig.json".as_ref())
             || JS_EXTENSIONS.iter().any(|ext| f.ends_with(ext))
     });
-    let node_tool = |a: &dyn Adapter| {
-        node && matches!(a.name(), "prettier" | "eslint" | "tsc" | "semgrep" | "r3")
+    let names = starter_tools(&ctx, &all, node);
+    let test_paths = if names.contains(&"jscpd") {
+        "\n# To leave test paths out of R5, uncomment and adapt this example.\n\
+         # [paths]\n\
+         # tests = [\"tests/\"]\n"
+    } else {
+        ""
     };
-    let names: Vec<String> = all
+    let names = names
         .iter()
-        .filter(|a| starter(a.as_ref()) && (node_tool(a.as_ref()) || a.command(&ctx).is_some()))
-        .map(|a| format!("\"{}\"", a.name()))
-        .collect();
+        .map(|name| format!("\"{name}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
     let note = eslint_size_note(node);
     let text = format!(
         "# house: the tools each stage runs, by adapter name.\n\
          # Without a list, every tool runs and skips itself when no file concerns it.\n\
          [tools]\n\
-         commit = [{}]\n{}",
-        names.join(", "),
+         commit = [{names}]\n{}{test_paths}",
         note.as_ref().map_or("", |(comment, _)| comment.as_str())
     );
     std::fs::write(&path, text).map_err(|e| io_cannot(&path, e))?;
-    let wrote = format!(
-        "house init: wrote {} with tools [{}]",
-        config::FILE,
-        names.join(", ")
-    );
+    let wrote = format!("house init: wrote {} with tools [{names}]", config::FILE);
     Ok([wrote]
         .into_iter()
         .chain(note.map(|(_, said)| said))
         .collect())
+}
+
+fn starter_tools(ctx: &Context, all: &[Box<dyn Adapter>], node: bool) -> Vec<&'static str> {
+    // A repo that formats with SwiftFormat names it instead of swift format: two
+    // formatters must not meet on one file.
+    let swiftformat = settings::uses_swiftformat(&ctx.root);
+    let starter = |a: &dyn Adapter| match a.name() {
+        "swiftformat" => swiftformat,
+        "swift-format" => !swiftformat,
+        _ => a.runs_by_default(),
+    };
+    let node_tool = |a: &dyn Adapter| {
+        node && matches!(a.name(), "prettier" | "eslint" | "tsc" | "semgrep" | "r3")
+    };
+    all.iter()
+        .filter(|a| starter(a.as_ref()) && (node_tool(a.as_ref()) || a.has_starter_input(ctx)))
+        .map(|a| a.name())
+        .collect()
 }
 
 fn make_executable(path: &Path) -> Result<(), CannotCheck> {

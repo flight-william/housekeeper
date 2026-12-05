@@ -1,6 +1,8 @@
 //! The wiring of the excuse list after the adapters.
 
 mod common;
+#[path = "wire_excuses/jscpd.rs"]
+mod jscpd;
 mod wire_run;
 
 use house::adapter::{CannotCheck, Stage};

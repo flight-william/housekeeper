@@ -117,7 +117,8 @@ flowchart LR
 ```
 
 - **The rules you care about,** written down once, each mapped to an existing tool: formatters,
-  linters, secret scanners, test runners, and Semgrep for the patterns no tool covers.
+  linters, secret scanners, test runners, jscpd for copied code, and Semgrep for the patterns
+  no tool covers.
 - **One interface** to every tool, so adding a tool or a language is a small adapter.
 - **One reply** for agents: one line per finding, each with its fix.
 - **One record** per run, so the rules are tuned with evidence.
