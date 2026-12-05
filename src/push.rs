@@ -3,8 +3,10 @@
 //! git's pre-push hook gets one line per ref on stdin:
 //! `<local ref> <local sha> <remote ref> <remote sha>`. Stdin of only
 //! newlines is an empty push; a zero local sha is a delete (skipped); a zero
-//! remote sha is a new branch on the remote. At the push stage, stdin with no line at
-//! all is refused (`stdin_lines`): house was not fed the push.
+//! remote sha is a new branch on the remote. Git runs the hook with no line at all when
+//! it sends nothing (an up-to-date branch, every ref rejected); house's hook passes on
+//! git's arguments, the remote's name and URL, so that is an empty push. With no such
+//! arguments, stdin with no line is refused (`stdin_lines`): house was not fed the push.
 
 use crate::adapter::{CannotCheck, Stage};
 use crate::files::{self, Change, split_nul};
@@ -13,9 +15,10 @@ use std::io::{IsTerminal, Read};
 use std::path::Path;
 
 /// The push lines: stdin, or with stdin a terminal (a run by hand) HEAD as a new
-/// branch. Fails closed at the push stage: git's pre-push hook gives a line per ref,
-/// so none means house was not fed the push and nothing proves it (owner, 2026-12-05).
-pub(crate) fn stdin_lines(root: &Path, stage: Stage) -> Result<String, CannotCheck> {
+/// branch. Fails closed at the push stage (owner, 2026-12-05): no line, and not run by
+/// git (`by_git`: git's arguments were passed on), means house was not fed the push and
+/// nothing proves it. Run by git, no line is git sending nothing.
+pub(crate) fn stdin_lines(root: &Path, stage: Stage, by_git: bool) -> Result<String, CannotCheck> {
     let stdin = std::io::stdin();
     if stdin.is_terminal() {
         let head = git(root, &["rev-parse", "HEAD"])?.stdout.trim().to_string();
@@ -29,7 +32,7 @@ pub(crate) fn stdin_lines(root: &Path, stage: Stage) -> Result<String, CannotChe
             what: format!("push lines on stdin could not be read: {e}"),
             fix: "run house check --stage push from git's pre-push hook".into(),
         })?;
-    if stage == Stage::Push && text.trim().is_empty() {
+    if stage == Stage::Push && !by_git && text.trim().is_empty() {
         return Err(CannotCheck {
             what: "no refs: nothing proves this push".into(),
             fix: "run house check --stage push from git's pre-push hook, which feeds the \

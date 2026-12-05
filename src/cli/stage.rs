@@ -25,6 +25,9 @@ pub fn check_all(root: &Path, all: Vec<Box<dyn Adapter>>) -> Report {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Mode {
     Stage(Stage),
+    /// The push stage run by git's pre-push hook, which passed on git's arguments: no
+    /// ref line is git sending nothing (`files::for_stage_fed`).
+    GitPush,
     All,
 }
 
@@ -33,7 +36,7 @@ impl Mode {
     fn stage(self) -> Stage {
         match self {
             Mode::Stage(stage) => stage,
-            Mode::All => Stage::Push,
+            Mode::GitPush | Mode::All => Stage::Push,
         }
     }
 
@@ -42,7 +45,7 @@ impl Mode {
             Self::All => FileSource::WorkingTree,
             Self::Stage(Stage::Commit) => FileSource::Index,
             // Without a pushed head there are no stage files and no scan runs.
-            Self::Stage(Stage::Push | Stage::Merge) => {
+            Self::Stage(Stage::Push | Stage::Merge) | Self::GitPush => {
                 head.map_or(FileSource::WorkingTree, FileSource::Commit)
             }
         }
@@ -102,6 +105,7 @@ pub(super) fn check_from(
     let exclude = &paths.exclude;
     let scope = match mode {
         Mode::Stage(stage) => files::for_stage_excluding(root, stage, exclude),
+        Mode::GitPush => files::for_stage_fed(root, Stage::Push, exclude, true),
         Mode::All => every_file(root, exclude),
     };
     match scope {

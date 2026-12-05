@@ -168,14 +168,20 @@ try the program, so a `cargo` without clippy, or a `swift` without `swift format
 installed.
 
 `house doctor` says whether house is wired into the repo as `.house.toml` asks. Each of the
-three hooks must be installed, executable and call house; with `[hooks] block = true` it must
-also block, which means its house line stands alone (or after `exec`) with no `exit 0` after
-it. A blocking pre-commit is then proven: doctor copies it into a throwaway repo whose only
-test is `false`, runs a real `git commit` there, and the commit must fail. Last come the tools
-`house tools` finds missing. It changes nothing in the repo. It exits 0 when all is as asked,
-1 when something needs fixing (each line names the fix), and 2 when the repo or its
-`.house.toml` cannot be read. Only the pre-commit hook gets the planted commit; commit-msg and
-pre-push are judged by their text.
+three hooks must be installed, executable and call house (comment lines do not count; a hook
+that hands off to `<hook>.chained`, as claude-config's push guard does, is read with it), and
+pre-push must pass git's arguments on (`"$@"`). With `[hooks] block = true`, blocking is
+proven by running, never read from the text: in a throwaway repo (no template hooks) that
+runs git with the repo's own hooks folder, its own `user.name` and `user.email`, and the
+house on PATH, a good commit, a good push and a push that sends nothing must pass, and a
+planted bad message, failing test at commit and failing test at push must each be stopped.
+A good run that is stopped too makes the hooks "could not be proven", with the line that
+stopped it. The throwaway repo is removed after. Last come the tools `house tools` finds
+missing. It changes nothing in the repo. It exits 0 when all is as asked, 1 when something
+needs fixing (each line names the fix), and 2 when the repo or its `.house.toml` cannot be
+read. It proves the hooks with the PATH it is run with: a git app that starts hooks without
+house on its PATH fails every commit (exit 127), which doctor run from a terminal does not
+see.
 
 Files listed under `[paths] exclude` in `.house.toml`
 (prefix globs, such as `tests/fixtures/`) are never handed to a tool, and a finding a tool
@@ -199,11 +205,15 @@ stop happens when house itself ends while a suite runs, by Ctrl-C, SIGTERM, SIGH
 SIGKILL, and house ends with that signal. Being in its own group, a suite cannot read the
 terminal: one that asks for a password or a passphrase waits until the limit. At push the
 tests run whenever the push changes anything, a deletion alone included, though no file is
-left for the tools; a push with no change skips them. A push stage given no ref line at all,
-with stdin not a terminal, is a "cannot check" (exit 2, "no refs: nothing proves this push"):
-git's pre-push hook gives a line for every ref, so none means house was not fed the push.
-Before 0.5.1 it ran nothing and passed. Run by hand from a terminal, it checks HEAD as a new
-branch, as before. An unknown table or key in
+left for the tools; a push with no change skips them. Git runs pre-push with no ref line when
+it sends nothing (an up-to-date branch, every ref rejected), and the pre-push hook `house
+init` writes passes git's two arguments on (`house check --stage push "$@"`, the remote's name
+and URL), so that push passes. Given no ref line and no such arguments, with stdin not a
+terminal, the push stage is a "cannot check" (exit 2, "no refs: nothing proves this push"):
+house was not fed the push. Before 0.5.1 it ran nothing and passed. A pre-push hook from an
+older `house init` lacks `"$@"`: add it, or a report-only hook prints that cannot-check on
+every up-to-date push (`house doctor` names it). Run by hand from a terminal, the push stage
+checks HEAD as a new branch, as before. An unknown table or key in
 `.house.toml` is a "cannot check" naming it.
 
 `[house] minimum = "0.2.3"` names the oldest house the rules run on: an older house is a

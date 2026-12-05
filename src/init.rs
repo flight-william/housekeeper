@@ -33,7 +33,9 @@ pub const HOOKS: &[Hook] = &[
     },
     Hook {
         name: "pre-push",
-        command: "house check --stage push",
+        // git's arguments, the remote's name and URL: house then knows git ran it,
+        // and a push that sends nothing (no ref line) passes.
+        command: "house check --stage push \"$@\"",
     },
 ];
 
@@ -90,12 +92,20 @@ pub fn init_with_owner(
     Ok(said)
 }
 
-fn hooks(root: &Path) -> Result<Vec<String>, CannotCheck> {
+/// The folder git runs hooks from, `core.hooksPath` included, absolute. One place for
+/// `house init`, which writes there, and `house doctor`, which checks there.
+pub(crate) fn hooks_dir(root: &Path) -> Result<PathBuf, CannotCheck> {
     let out = git(root, &["rev-parse", "--git-path", "hooks"])?;
-    let mut dir = PathBuf::from(out.stdout.trim());
-    if dir.is_relative() {
-        dir = root.join(dir);
-    }
+    let dir = PathBuf::from(out.stdout.trim());
+    Ok(if dir.is_relative() {
+        root.join(dir)
+    } else {
+        dir
+    })
+}
+
+fn hooks(root: &Path) -> Result<Vec<String>, CannotCheck> {
+    let dir = hooks_dir(root)?;
     let block = config::load(root)?.hooks.block;
     HOOKS.iter().map(|h| hook(&dir, h, block)).collect()
 }

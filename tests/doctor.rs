@@ -6,6 +6,7 @@
 
 mod common;
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -49,9 +50,9 @@ fn after_init_the_report_only_hooks_and_no_tools_are_healthy() {
     assert_eq!(
         lines,
         [
-            "house doctor: pre-commit: calls house, report-only",
-            "house doctor: commit-msg: calls house, report-only",
-            "house doctor: pre-push: calls house, report-only",
+            "house doctor: pre-commit: calls house",
+            "house doctor: commit-msg: calls house",
+            "house doctor: pre-push: calls house",
             "house doctor: tools: none needed",
         ],
     );
@@ -79,9 +80,18 @@ fn report_only_hooks_where_the_repo_asks_to_block_are_to_fix() {
     )
     .unwrap();
     let (exit, lines) = doctor(&repo);
+    // Proven by running, not read from the text: a report-only hook lets each planted
+    // fault through.
     assert!(
-        lines[0]
-            .starts_with("house doctor: pre-commit: report-only, but .house.toml asks to block."),
+        lines[0].starts_with("house doctor: pre-commit: did not stop a planted failing commit."),
+        "{lines:#?}"
+    );
+    assert!(
+        lines[1].starts_with("house doctor: commit-msg: did not stop a planted bad message."),
+        "{lines:#?}"
+    );
+    assert!(
+        lines[2].starts_with("house doctor: pre-push: did not stop a planted failing push."),
         "{lines:#?}"
     );
     assert_eq!(exit, 1);
@@ -90,13 +100,18 @@ fn report_only_hooks_where_the_repo_asks_to_block_are_to_fix() {
 const BLOCK: &str = "[tools]\ncommit = []\npush = []\n\n[hooks]\nblock = true\n";
 
 #[test]
-fn a_blocking_pre_commit_is_shown_to_stop_a_planted_failing_commit() {
+fn blocking_hooks_from_init_are_proven_to_stop_each_planted_fault() {
     let repo = initialised("doctor-proven", BLOCK);
     let (exit, lines) = doctor(&repo);
     assert_eq!(
-        lines[0],
-        "house doctor: pre-commit: calls house, blocking; stopped a planted failing commit",
-        "{lines:#?}"
+        lines,
+        [
+            "house doctor: pre-commit: calls house, blocking: stopped a planted failing commit",
+            "house doctor: commit-msg: calls house, blocking: stopped a planted bad message",
+            "house doctor: pre-push: calls house, blocking: stopped a planted failing push, \
+             let one that sends nothing through",
+            "house doctor: tools: none needed",
+        ],
     );
     assert_eq!(exit, 0, "{lines:#?}");
 }
@@ -131,6 +146,81 @@ fn a_needed_tool_not_installed_is_to_fix_with_its_install_line() {
     assert_eq!(
         lines.last().unwrap(),
         "house doctor: tools: shellcheck missing. fix: brew install shellcheck",
+        "{lines:#?}"
+    );
+    assert_eq!(exit, 1);
+}
+
+#[test]
+fn a_pre_push_without_gits_arguments_is_to_fix() {
+    let repo = initialised("doctor-no-args", NO_TOOLS);
+    std::fs::write(
+        repo.join(".git/hooks/pre-push"),
+        "#!/bin/sh\nhouse check --stage push || true\nexit 0\n",
+    )
+    .unwrap();
+    let (exit, lines) = doctor(&repo);
+    assert_eq!(
+        lines[2],
+        "house doctor: pre-push: calls house without the arguments git gives it. fix: make \
+         its line: house check --stage push \"$@\" || true",
+    );
+    assert_eq!(exit, 1);
+}
+
+#[test]
+fn a_blocking_pre_push_that_stops_an_up_to_date_push_is_caught() {
+    let repo = initialised("doctor-uptodate", BLOCK);
+    // Calls house with git's arguments (so it reads as wired), then refuses whenever
+    // stdin is empty, as an up-to-date push gives it.
+    std::fs::write(
+        repo.join(".git/hooks/pre-push"),
+        "#!/bin/sh\n: house check --stage push \"$@\"\nlines=$(cat)\n\
+         [ -n \"$lines\" ] || exit 1\nprintf '%s\\n' \"$lines\" | exec house check --stage push \"$@\"\n",
+    )
+    .unwrap();
+    let (exit, lines) = doctor(&repo);
+    assert!(
+        lines[2].starts_with("house doctor: pre-push: stopped a push that sends nothing"),
+        "{lines:#?}"
+    );
+    assert_eq!(exit, 1);
+}
+
+#[test]
+fn a_wrapper_that_hands_off_to_a_chained_hook_calling_house_is_wired() {
+    let repo = initialised("doctor-chained", NO_TOOLS);
+    let hooks = repo.join(".git/hooks");
+    std::fs::rename(hooks.join("pre-push"), hooks.join("pre-push.chained")).unwrap();
+    std::fs::write(
+        hooks.join("pre-push"),
+        "#!/bin/sh\n# a guard, then the repo's own hook\nexec \"$(dirname \"$0\")/pre-push.chained\" \"$@\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(
+        hooks.join("pre-push"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    let (exit, lines) = doctor(&repo);
+    assert_eq!(
+        lines[2], "house doctor: pre-push: calls house",
+        "{lines:#?}"
+    );
+    assert_eq!(exit, 0, "{lines:#?}");
+}
+
+#[test]
+fn a_commented_out_house_line_does_not_count() {
+    let repo = initialised("doctor-comment", NO_TOOLS);
+    std::fs::write(
+        repo.join(".git/hooks/commit-msg"),
+        "#!/bin/sh\n# house commit-msg \"$1\" || true\nexit 0\n",
+    )
+    .unwrap();
+    let (exit, lines) = doctor(&repo);
+    assert!(
+        lines[1].starts_with("house doctor: commit-msg: does not call house."),
         "{lines:#?}"
     );
     assert_eq!(exit, 1);

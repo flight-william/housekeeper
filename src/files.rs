@@ -120,6 +120,18 @@ pub fn for_stage_excluding(
     stage: Stage,
     exclude: &[String],
 ) -> Result<Scope, CannotCheck> {
+    for_stage_fed(root, stage, exclude, false)
+}
+
+/// As `for_stage_excluding`; `by_git`: the push stage was run by git's pre-push hook
+/// (it gave the remote's name and URL), so stdin with no ref line is git sending
+/// nothing, not a push house was never fed (`push::stdin_lines`).
+pub fn for_stage_fed(
+    root: &Path,
+    stage: Stage,
+    exclude: &[String],
+    by_git: bool,
+) -> Result<Scope, CannotCheck> {
     match stage {
         Stage::Commit => {
             let all = staged_changes(root)?;
@@ -143,7 +155,7 @@ pub fn for_stage_excluding(
             })
         }
         Stage::Push | Stage::Merge => {
-            let text = crate::push::stdin_lines(root, stage)?;
+            let text = crate::push::stdin_lines(root, stage, by_git)?;
             if stage == Stage::Merge {
                 crate::push::merge_refusal(root, &text)?;
             }

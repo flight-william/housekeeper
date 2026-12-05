@@ -27,7 +27,7 @@ use stage::{Mode, check_from};
 use std::path::Path;
 use std::time::SystemTime;
 
-pub const USAGE: &str = "usage: house check --stage commit|push|merge [--json] | house check --stage push|merge --config-from <rev> [--json] | house check --all [--json] | house commit-msg <message file> | house review [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--repo <path or name>] [--json] | house init [--owner @user] | house tools | house doctor | house --version";
+pub const USAGE: &str = "usage: house check --stage commit|push|merge [--json] | house check --stage push [<remote> <url>] [--json] | house check --stage push|merge --config-from <rev> [--json] | house check --all [--json] | house commit-msg <message file> | house review [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--repo <path or name>] [--json] | house init [--owner @user] | house tools | house doctor | house --version";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Cmd {
@@ -39,6 +39,12 @@ pub enum Cmd {
     },
     CheckAll {
         json: bool,
+    },
+    /// `check --stage push <remote> <url>`: run by git's pre-push hook, which passes
+    /// the remote's name and URL on.
+    GitPush {
+        json: bool,
+        config_from: Option<String>,
     },
     CommitMsg {
         file: String,
@@ -85,6 +91,7 @@ fn parse_check(rest: &[&str]) -> Result<Cmd, String> {
     let mut json = false;
     let mut all = false;
     let mut config_from = None;
+    let mut given: Vec<&str> = Vec::new();
     let mut it = rest.iter();
     while let Some(arg) = it.next() {
         match *arg {
@@ -105,8 +112,15 @@ fn parse_check(rest: &[&str]) -> Result<Cmd, String> {
                     _ => return Err(USAGE.into()),
                 })
             }
+            // git's pre-push arguments, the remote's name and URL: never an option.
+            arg if !arg.starts_with('-') => given.push(arg),
             _ => return Err(USAGE.into()),
         }
+    }
+    match (given.len(), stage) {
+        (0, _) => {}
+        (2, Some(Stage::Push)) if !all => return Ok(Cmd::GitPush { json, config_from }),
+        _ => return Err(USAGE.into()),
     }
     match (stage, all, &config_from) {
         (None, true, None) => Ok(Cmd::CheckAll { json }),
@@ -142,6 +156,9 @@ pub fn main(args: &[String], cwd: &Path) -> i32 {
             config_from,
         }) => check_and_record(cwd, Mode::Stage(stage), json, config_from.as_deref()),
         Ok(Cmd::CheckAll { json }) => check_and_record(cwd, Mode::All, json, None),
+        Ok(Cmd::GitPush { json, config_from }) => {
+            check_and_record(cwd, Mode::GitPush, json, config_from.as_deref())
+        }
         Ok(Cmd::Review {
             from,
             to,
@@ -215,6 +232,7 @@ fn check_and_record(cwd: &Path, mode: Mode, json: bool, config_from: Option<&str
     let start = SystemTime::now();
     let label = match mode {
         Mode::Stage(stage) => stage_name(stage),
+        Mode::GitPush => stage_name(Stage::Push),
         Mode::All => "all",
     };
     let Some(root) = root_or_say(cwd, label) else {
