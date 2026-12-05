@@ -295,3 +295,43 @@ fn an_unbounded_range_judges_every_commit() {
     assert_eq!(out.code, 1, "{}", out.out);
     assert!(out.out.contains(&first[..12]), "{}", out.out);
 }
+
+/// A package.json for the merge test: only its guarded parts need the line
+/// (tests/package_json.rs).
+const PKG: &str = "{ \"devDependencies\": { \"eslint\": \"^9.1.0\" } }\n";
+
+/// The merge stage judges each commit of a pull request the same way: Dependabot's
+/// bump merges, a commit that swaps the tool for another package does not.
+#[test]
+fn at_merge_a_bump_passes_and_a_swapped_tool_is_refused() {
+    let (dir, base) = based(
+        "pkg-merge",
+        &[(".house.toml", R3_ONLY), ("package.json", PKG)],
+    );
+    let bump = commit(
+        &dir,
+        &[("package.json", &PKG.replace("^9.1.0", "^9.2.0"))],
+        GOOD,
+    );
+    let out = merge(&dir, &base, &bump);
+    assert!(
+        !findings(&out.out)
+            .iter()
+            .any(|l| l.contains("package.json")),
+        "{}",
+        out.out
+    );
+    let swap = commit(
+        &dir,
+        &[("package.json", &PKG.replace("^9.1.0", "npm:noop@1"))],
+        GOOD,
+    );
+    let out = merge(&dir, &base, &swap);
+    assert!(
+        findings(&out.out)
+            .iter()
+            .any(|l| l.starts_with("R9 package.json:") && l.contains("devDependencies.eslint")),
+        "{}",
+        out.out
+    );
+}

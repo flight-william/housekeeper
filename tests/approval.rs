@@ -133,13 +133,12 @@ fn swiftformat_settings_are_protected_in_any_folder() {
 }
 
 /// ESLint, tsc and Prettier settings, by the names the tools load, in any folder: each
-/// can turn its tool off for the files below it, and package.json can hold the ESLint and
-/// Prettier settings itself (`eslintConfig`, `prettier`).
+/// can turn its tool off for the files below it. package.json is judged by what changed
+/// in it, not by its name (tests/package_json.rs; the owner, 2026-12-05: "go on
+/// package.json"), so a dependency bump needs no line.
 #[test]
 fn typescript_tool_settings_are_protected_in_any_folder() {
     for path in [
-        "package.json",
-        "web/package.json",
         "eslint.config.js",
         "eslint.config.mjs",
         "eslint.config.cjs",
@@ -174,6 +173,8 @@ fn typescript_tool_settings_are_protected_in_any_folder() {
     // Names no tool of the lane loads: notes, schemas, and the eslintrc files that a
     // flat-config ESLint (the only kind house runs) never reads.
     for path in [
+        "package.json",
+        "web/package.json",
         "src/eslint.ts",
         "src/tsconfig.ts",
         "docs/prettier.md",

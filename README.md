@@ -69,14 +69,23 @@ object is left alone, and Node's `{ skip: true }` test option and a `// prettier
 comment are not reported. They have no R8 rules yet.
 
 Their tools' settings are protected files in any folder, by the names the tools load:
-`package.json` (it can hold `eslintConfig` and `prettier`), `eslint.config.*`,
-`prettier.config.*` and `.prettierrc.*` with a js, mjs, cjs, ts, mts or cts extension
-(`.prettierrc` also bare and as json, yaml, yml, json5 or toml), `tsconfig.json`,
+`eslint.config.*`, `prettier.config.*` and `.prettierrc.*` with a js, mjs, cjs, ts, mts or cts
+extension (`.prettierrc` also bare and as json, yaml, yml, json5 or toml), `tsconfig.json`,
 `tsconfig.*.json` and `.prettierignore`. A `.eslintrc*` or `.eslintignore` is not: house runs
-ESLint only with a flat `eslint.config.*`, which reads neither. A change to `package.json`,
-a dependency bump included, needs the owner's approval line, as a change to `pyproject.toml`
-does. A repo adopted before 0.5.0 keeps its CODEOWNERS (`house init` leaves an existing one
-alone); add these lines to it by hand.
+ESLint only with a flat `eslint.config.*`, which reads neither. A repo adopted before 0.5.0
+keeps its CODEOWNERS (`house init` leaves an existing one alone); add these lines to it by hand.
+
+A `package.json`, in any folder, is judged by what changed in it. These changes need the
+owner's approval line:
+- its `prettier` key (Prettier's settings);
+- `eslint`, `prettier`, `typescript` or `typescript-eslint` in a dependency table, set to
+  anything but a registry version (an `npm:` alias, git, a URL, `file:`, `link:`,
+  `workspace:`), since that could put another program in the tool's place;
+- an entry under `overrides`, `resolutions` or `pnpm.overrides` that names one of those tools;
+- the file added, removed, or not readable as a JSON object.
+
+Anything else needs no line: version bumps (Dependabot's and Renovate's included), new
+dependencies and scripts. It is not in CODEOWNERS, which can only go by a file's name.
 
 A commit message's `Co-Authored-By:` line is optional, its key read in any case as git reads
 it (GitHub writes `Co-authored-by:`), and only in the final trailer block, the `Key: value`

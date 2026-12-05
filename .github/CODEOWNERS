@@ -24,7 +24,6 @@
 **/deny.toml @flight-william
 **/.cargo/config.toml @flight-william
 **/.cargo/config @flight-william
-**/package.json @flight-william
 **/eslint.config.js @flight-william
 **/eslint.config.mjs @flight-william
 **/eslint.config.cjs @flight-william

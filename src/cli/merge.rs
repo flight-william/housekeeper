@@ -103,6 +103,16 @@ fn judge_one(
         protected,
         &stored.message,
     ));
+    for path in own.paths.iter().filter(|p| approval::is_package_json(p)) {
+        let old = crate::rules::file_at(root, &own.from, path)?;
+        let new = crate::rules::file_at(root, &stored.tree, path)?;
+        findings.extend(approval::check_package_json(
+            path,
+            old.as_deref(),
+            new.as_deref(),
+            &stored.message,
+        ));
+    }
     let short = &sha[..sha.len().min(12)];
     for f in &mut findings {
         f.what = format!("commit {short}: {}", f.what);
@@ -193,7 +203,9 @@ fn own_paths(root: &Path, commit: &Stored) -> Result<Option<Own>, CannotCheck> {
             &commit.sha,
         ],
     )?;
-    Ok(Some(raw_paths(&raw.stdout)))
+    let mut own = raw_paths(&raw.stdout);
+    own.from = from;
+    Ok(Some(own))
 }
 
 /// What one commit changes: every path, and those its trees hold as a link (mode
@@ -201,6 +213,8 @@ fn own_paths(root: &Path, commit: &Stored) -> Result<Option<Own>, CannotCheck> {
 struct Own {
     paths: Vec<String>,
     links: Vec<String>,
+    /// What the paths are compared with: the parent, or the merged parents' tree.
+    from: String,
 }
 
 /// `git diff-tree --raw -z`: `:<old mode> <new mode> <oid> <oid> <status>` then the path.
@@ -209,6 +223,7 @@ fn raw_paths(text: &str) -> Own {
     let mut own = Own {
         paths: Vec::new(),
         links: Vec::new(),
+        from: String::new(),
     };
     for [meta, path] in fields.as_chunks::<2>().0 {
         let mut modes = meta.trim_start_matches(':').split(' ').take(2);
