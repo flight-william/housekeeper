@@ -153,7 +153,9 @@ house tools
 ```
 
 `house init` writes `.house.toml` (the tools per stage), CODEOWNERS for the protected files
-and the git hooks. Commit them. `house tools` then lists the tools this repo needs, each
+and the git hooks. The hooks report only, unless `.house.toml` already holds `[hooks]` with
+`block = true`: then a finding, a cannot-check or a missing house stops the commit or the
+push ([docs/adopting.md](docs/adopting.md), step 7). Commit them. `house tools` then lists the tools this repo needs, each
 installed or missing with its install line, and ends with one `brew install` line for the
 missing Homebrew ones. A tool is needed when the commit or the push stage would run it and
 the repo's tracked files (less `[paths] exclude`) include one it checks, so a TypeScript repo
@@ -198,7 +200,8 @@ branch, as before. An unknown table or key in
 "cannot check" naming both versions, and the same or a newer one runs. A house older than
 0.2.3 does not know `[house]`, so it refuses the file as an unknown table. An older house
 that predates R5 support refuses `jscpd` in `[tools]` as an unknown tool and `[paths] tests`
-as an unknown key.
+as an unknown key. A house older than 0.5.1 refuses `[hooks]` as an unknown table, so a repo
+that sets it should also set `[house] minimum = "0.5.1"`.
 
 Tools that take files by name get the files they read, chosen by extension (`.sh` and `.bash`
 are shell scripts for ShellCheck, r3 and Semgrep). A file with no known extension is

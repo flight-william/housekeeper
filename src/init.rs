@@ -16,26 +16,35 @@ pub use crate::approval::PROTECTED;
 
 pub const CODEOWNERS_PATH: &str = ".github/CODEOWNERS";
 
-/// One hook: its file name, the line that runs house, and the report-only script.
+/// One hook: its file name and the house command it runs.
 pub struct Hook {
     pub name: &'static str,
-    pub line: &'static str,
+    pub command: &'static str,
 }
 
 pub const HOOKS: &[Hook] = &[
     Hook {
         name: "pre-commit",
-        line: "house check --stage commit || true",
+        command: "house check --stage commit",
     },
     Hook {
         name: "commit-msg",
-        line: "house commit-msg \"$1\" || true",
+        command: "house commit-msg \"$1\"",
     },
     Hook {
         name: "pre-push",
-        line: "house check --stage push || true",
+        command: "house check --stage push",
     },
 ];
+
+/// The line that runs house in `hook`: report-only (`|| true`) unless `block`.
+pub fn hook_line(hook: &Hook, block: bool) -> String {
+    if block {
+        hook.command.to_string()
+    } else {
+        format!("{} || true", hook.command)
+    }
+}
 
 /// The v0 pre-commit script, kept as it was.
 pub const HOOK: &str = "#!/bin/sh\n\
@@ -43,13 +52,21 @@ pub const HOOK: &str = "#!/bin/sh\n\
 house check --stage commit || true\n\
 exit 0\n";
 
-pub fn hook_script(hook: &Hook) -> String {
+/// The hook's script. Blocking: house's exit is the hook's, so a finding (1) or a
+/// cannot-check (2) stops git, and so does a missing house (127).
+pub fn hook_script(hook: &Hook, block: bool) -> String {
+    if block {
+        return format!(
+            "#!/bin/sh\n# house, blocking ([hooks] block = true): a failing check stops git\nexec {}\n",
+            hook.command
+        );
+    }
     if hook.name == "pre-commit" {
         return HOOK.to_string();
     }
     format!(
         "#!/bin/sh\n# house v1, report-only: never blocks\n{}\nexit 0\n",
-        hook.line
+        hook_line(hook, false)
     )
 }
 
@@ -79,25 +96,24 @@ fn hooks(root: &Path) -> Result<Vec<String>, CannotCheck> {
     if dir.is_relative() {
         dir = root.join(dir);
     }
-    HOOKS.iter().map(|h| hook(&dir, h)).collect()
+    let block = config::load(root)?.hooks.block;
+    HOOKS.iter().map(|h| hook(&dir, h, block)).collect()
 }
 
-fn hook(dir: &Path, hook: &Hook) -> Result<String, CannotCheck> {
+fn hook(dir: &Path, hook: &Hook, block: bool) -> Result<String, CannotCheck> {
     let path = dir.join(hook.name);
     if path.exists() {
         return Ok(format!(
             "house init: {} already exists; add this line to it: {}",
             path.display(),
-            hook.line
+            hook_line(hook, block)
         ));
     }
     std::fs::create_dir_all(dir).map_err(|e| io_cannot(dir, e))?;
-    std::fs::write(&path, hook_script(hook)).map_err(|e| io_cannot(&path, e))?;
+    std::fs::write(&path, hook_script(hook, block)).map_err(|e| io_cannot(&path, e))?;
     make_executable(&path)?;
-    Ok(format!(
-        "house init: wrote {} (report-only)",
-        path.display()
-    ))
+    let kind = if block { "blocking" } else { "report-only" };
+    Ok(format!("house init: wrote {} ({kind})", path.display()))
 }
 
 /// `@name` form; a bare name gets the `@`.

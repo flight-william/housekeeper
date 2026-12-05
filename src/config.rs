@@ -56,6 +56,17 @@ pub struct Config {
     pub paths: Paths,
     #[serde(default)]
     pub tests: Tests,
+    #[serde(default)]
+    pub hooks: Hooks,
+}
+
+/// `[hooks]`: how the hooks `house init` writes behave. `block = true` writes hooks
+/// whose failing check stops the commit or the push; without it they report only.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hooks {
+    #[serde(default)]
+    pub block: bool,
 }
 
 /// `[house]`: which house the rules are written for.
