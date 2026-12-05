@@ -7,6 +7,9 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, IsTerminal, Read};
 use std::path::{Path, PathBuf};
 
+mod text;
+pub use text::{committed_text, staged_text};
+
 /// The repo's top folder, from any folder inside it.
 pub fn repo_root(cwd: &Path) -> Result<PathBuf, CannotCheck> {
     let out = git(cwd, &["rev-parse", "--show-toplevel"])?;
@@ -235,28 +238,6 @@ pub(crate) fn refuse_changed(
 /// The staged files the tools read: every staged change but deletes, links dropped.
 pub fn staged(root: &Path) -> Result<Vec<String>, CannotCheck> {
     Ok(for_tools(root, &staged_changes(root)?))
-}
-
-/// The text of `path` in HEAD: `None` when HEAD has no such file, or there is no HEAD
-/// yet (the first commit).
-pub fn committed_text(root: &Path, path: &str) -> Result<Option<String>, CannotCheck> {
-    if git(root, &["rev-parse", "--verify", "-q", "HEAD"]).is_err() {
-        return Ok(None);
-    }
-    crate::rules::file_at(root, "HEAD", path)
-}
-
-/// The text of `path` as staged: `None` when the index has no such file (deleted).
-pub fn staged_text(root: &Path, path: &str) -> Result<Option<String>, CannotCheck> {
-    let listed = git(root, &["ls-files", "-s", "-z", "--", path])?;
-    let oid = split_nul(&listed.stdout).into_iter().find_map(|entry| {
-        let (meta, p) = entry.split_once('\t')?;
-        (p == path).then(|| meta.split(' ').nth(1).map(str::to_string))?
-    });
-    match oid {
-        Some(oid) => Ok(Some(git(root, &["cat-file", "blob", &oid])?.stdout)),
-        None => Ok(None),
-    }
 }
 
 /// Every staged change, for the policy checks (approval): deletes, both ends of a
