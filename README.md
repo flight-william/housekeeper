@@ -177,6 +177,10 @@ one file. `house init` names it, instead of swift format, only in a repo with a 
 at its root, and then writes no `.swift-format`. It runs `swiftformat --lint` on the stage's Swift
 files and reads the repo's own `.swiftformat`, its `--exclude` included.
 
+Both formatters write layout that three default SwiftLint rules reject (`trailing_comma`,
+`opening_brace`, `closure_parameter_position`), so `house init` writes a `.swiftlint.yml` that
+turns those three off when the repo has none, and otherwise names them to add.
+
 JavaScript and TypeScript code is `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and
 `.cjs`. In a repo with a `package.json` at its root, Prettier, ESLint and tsc use the repo's
 own copy, `node_modules/.bin/<tool>`, as its package scripts run it, and only that one: a

@@ -68,6 +68,7 @@ pub fn init_with_owner(
     let mut said = hooks(&root)?;
     said.extend(starter_config(&root, all)?);
     said.extend(settings::swift_format(&root)?);
+    said.extend(settings::swiftlint(&root)?);
     said.push(codeowners(&root, owner)?);
     Ok(said)
 }

@@ -45,7 +45,8 @@ house init
 ```
 
 `house init` writes `.house.toml`, the protected-file list and the git hooks, and, for a repo
-with Swift files and no `.swift-format`, one with the indentation those files use. Commit them.
+with Swift files and no `.swift-format`, one with the indentation those files use, and with no
+`.swiftlint.yml`, one that leaves layout to the formatter. Commit them.
 
 ## On a runner
 

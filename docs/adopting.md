@@ -63,7 +63,11 @@ alone, and house prints the line to add to it. Nothing is committed yet.
 A tool setting is written only when it fits the code already there. A repo with Swift files
 and no `.swift-format` gets one with the indentation most of those files use (4 spaces, 2
 spaces or tabs), so swift-format's own default does not report every line of code written
-in another style; with nothing indented to read, init says so and writes none. An existing
+in another style; with nothing indented to read, init says so and writes none. A repo with
+Swift files and no `.swiftlint.yml` gets one that turns off `trailing_comma`, `opening_brace`
+and `closure_parameter_position`: swift format and SwiftFormat both write layout those rules
+reject, so formatted code would fail the linter. With a `.swiftlint.yml` already there, init
+names the three rules to add to its `disabled_rules`. An existing
 setting is never replaced. Read what init wrote before you commit it: it matches the code,
 not a decision about it.
 
