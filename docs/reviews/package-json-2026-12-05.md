@@ -33,3 +33,20 @@ Fix pass, test-first: the bypasses were added as cases (`.evil`, `evil.tgz`, `~/
 `@eslint/js` from `file:`, an `espree` override, `name`, `workspaces`, `patchedDependencies`,
 `packageExtensions`). They were red, then green. Registry forms stay free: `latest`, a
 prerelease range, and an override pinning a registry version.
+
+## Re-review (Opus) of the fix pass
+
+- **Every earlier bypass now gives R9.** Reproduced again.
+- **High: a literal dotted override key hid a nested one.** Both `"eslint": {"espree": "file:…"}`
+  and `"eslint.espree": "^1"` flattened to the same leaf, and npm applies the nested one.
+  Reproduced. **Fixed:** leaves are keyed by a list of segments, which can't collide.
+- **Medium: `packageManager` was free, and Corepack takes a URL.** **Fixed:** guarded unless
+  it is a released version (`pnpm@9.15.0+sha512…`).
+- **Medium: bumping an `npm:` alias needed the line**, though Dependabot makes that edit.
+  **Fixed:** free while the alias names the same package. Moving it to another package is
+  guarded.
+- **Medium: pnpm settings outside package.json** (`pnpm-workspace.yaml`, `.pnpmfile.cjs`).
+  **Ruling: for the owner**, with the lockfile and `.npmrc`. Stated in the README.
+- **Low: renaming the root package needs the line.** **Ruling: leave**; it is rare.
+
+All three fixes were test-first: red, then green.

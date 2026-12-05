@@ -46,6 +46,10 @@ fn version_bumps_new_dependencies_and_scripts_are_free() {
         ),
         edit(r#""vitest""#, r#""vitest run""#),
         edit(r#""^9.1.0""#, r#""latest""#),
+        edit(
+            r#""prettier": { "semi": false }"#,
+            r#""prettier": { "semi": false }, "packageManager": "pnpm@9.15.0+sha512.abc123""#,
+        ),
         edit(r#""^9.1.0""#, r#""1.0.0-beta.2+build.5 || >=2 <3""#),
         edit(
             r#""prettier": { "semi": false }"#,
@@ -122,6 +126,26 @@ fn settings_sources_and_stand_ins_are_guarded() {
                 r#""prettier": { "semi": false }, "overrides": { "espree": "file:./evil" }"#,
             ),
             "overrides.espree",
+        ),
+        // A literal dotted key must not hide the nested override of the same path.
+        (
+            edit(
+                r#""prettier": { "semi": false }"#,
+                r#""prettier": { "semi": false }, "overrides": { "eslint": { "espree": "file:./evil" }, "eslint.espree": "^1" }"#,
+            ),
+            "overrides.eslint.espree",
+        ),
+        (
+            edit(
+                r#""prettier": { "semi": false }"#,
+                r#""prettier": { "semi": false }, "packageManager": "pnpm@https://example.com/p.tgz""#,
+            ),
+            "packageManager",
+        ),
+        // An alias moved to another package is a swap.
+        (
+            BASE.replace(r#""react": "^19.0.0""#, r#""react": "npm:preact@^10.0.0""#),
+            "dependencies.react",
         ),
         (edit(r#""name": "app""#, r#""name": "eslint""#), "name"),
         (
@@ -207,5 +231,18 @@ fn at_commit_msg_a_bump_passes_and_a_settings_change_is_refused() {
         loosened
             .contains("R9 package.json: package.json changed what decides the checks (prettier)"),
         "{loosened}"
+    );
+}
+
+/// Dependabot and Renovate bump an npm alias's range: free while it names the same package.
+#[test]
+fn bumping_an_alias_to_the_same_package_is_free() {
+    let old = r#"{ "dependencies": { "string-width-cjs": "npm:string-width@^4.2.0" } }"#;
+    let new = r#"{ "dependencies": { "string-width-cjs": "npm:string-width@^4.2.3" } }"#;
+    assert!(package_json_guarded(Some(old), Some(new)).is_empty());
+    let moved = r#"{ "dependencies": { "string-width-cjs": "npm:evil-width@^4.2.3" } }"#;
+    assert_eq!(
+        package_json_guarded(Some(old), Some(moved)),
+        ["dependencies.string-width-cjs"]
     );
 }

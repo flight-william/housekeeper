@@ -11,11 +11,15 @@
 //! - `name` and `workspaces`: a folder of the repo named like a package, in a workspace,
 //!   stands in for it while every version range stays a registry one.
 //! - pnpm's `patchedDependencies` and `packageExtensions`, which change installed code.
+//! - `packageManager` set to anything but a released version (Corepack takes a URL).
+//!
+//! An `npm:` alias bumped within the same package is free, as Dependabot does it.
 //!
 //! ESLint's `eslintConfig` key is not read: house runs ESLint's flat config only. A file
 //! added, removed or not a JSON object is judged as a change to the checks, so what
-//! cannot be read is never waved through. What a registry version resolves to (the
-//! lockfile, `.npmrc`) is not judged here.
+//! cannot be read is never waved through. Not judged here: what a registry version
+//! resolves to (the lockfile, `.npmrc`), and pnpm settings outside package.json
+//! (`pnpm-workspace.yaml`, `.pnpmfile.cjs`).
 
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -61,12 +65,45 @@ pub fn guarded(old: Option<&str>, new: Option<&str>) -> Vec<String> {
     for path in SOURCES {
         let (was, is) = (leaves(at(&old, path)), leaves(at(&new, path)));
         for (key, value) in &is {
-            if was.get(key) != Some(value) && !registry(value) {
-                parts.push(format!("{}.{key}", path.join(".")));
+            let before = was.get(key);
+            if before != Some(value) && !registry(value) && !same_alias(before, value) {
+                parts.push(format!("{}.{}", path.join("."), key.join(".")));
             }
         }
     }
+    let manager = new.get("packageManager");
+    if old.get("packageManager") != manager && !manager.is_none_or(release) {
+        parts.push("packageManager".to_string());
+    }
     parts
+}
+
+/// Whether `value` is an `npm:` alias to the same package `before` aliased, at a
+/// registry range: Dependabot's bump of an alias, not a swap.
+fn same_alias(before: Option<&Value>, value: &Value) -> bool {
+    let target = |v: &Value| {
+        let rest = v.as_str()?.strip_prefix("npm:")?;
+        let at = rest.rfind('@').filter(|i| *i > 0)?;
+        let range = Value::String(rest[at + 1..].to_string());
+        registry(&range).then(|| rest[..at].to_string())
+    };
+    matches!((before.and_then(target), target(value)), (Some(a), Some(b)) if a == b)
+}
+
+/// Whether a `packageManager` value is a released version (`pnpm@9.15.0+sha512.abc`),
+/// not a URL Corepack would download from.
+fn release(value: &Value) -> bool {
+    value.as_str().is_some_and(|s| {
+        let (name, version) = s.rsplit_once('@').unwrap_or(("", ""));
+        !name.is_empty()
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '@' | '/'))
+            && version.starts_with(|c: char| c.is_ascii_digit())
+            && version
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-'))
+    })
 }
 
 fn object(text: &str) -> Option<Map<String, Value>> {
@@ -105,31 +142,30 @@ fn at<'a>(root: &'a Map<String, Value>, path: &[&str]) -> Option<&'a Value> {
     rest.iter().try_fold(root.get(*first)?, |v, key| v.get(key))
 }
 
-/// Every leaf under `value`, keyed by its dotted path (npm overrides nest; a list's
-/// items are keyed by their place).
-fn leaves(value: Option<&Value>) -> BTreeMap<String, Value> {
-    fn walk(prefix: &str, value: &Value, out: &mut BTreeMap<String, Value>) {
-        let join = |k: &str| {
-            if prefix.is_empty() {
-                k.to_string()
-            } else {
-                format!("{prefix}.{k}")
-            }
+/// Every leaf under `value`, keyed by its path of keys (npm overrides nest; a list's
+/// items are keyed by their place). A list of segments, not a dotted string: the key
+/// `"a.b"` and `"a": {"b"}` are different packages to npm and must not collide.
+fn leaves(value: Option<&Value>) -> BTreeMap<Vec<String>, Value> {
+    fn walk(path: &mut Vec<String>, value: &Value, out: &mut BTreeMap<Vec<String>, Value>) {
+        let mut step = |key: String, v: &Value, out: &mut BTreeMap<Vec<String>, Value>| {
+            path.push(key);
+            walk(path, v, out);
+            path.pop();
         };
         match value {
-            Value::Object(map) => map.iter().for_each(|(k, v)| walk(&join(k), v, out)),
+            Value::Object(map) => map.iter().for_each(|(k, v)| step(k.clone(), v, out)),
             Value::Array(items) => items
                 .iter()
                 .enumerate()
-                .for_each(|(i, v)| walk(&join(&i.to_string()), v, out)),
+                .for_each(|(i, v)| step(i.to_string(), v, out)),
             leaf => {
-                out.insert(prefix.to_string(), leaf.clone());
+                out.insert(path.clone(), leaf.clone());
             }
         }
     }
     let mut out = BTreeMap::new();
     if let Some(value) = value {
-        walk("", value, &mut out);
+        walk(&mut Vec::new(), value, &mut out);
     }
     out
 }

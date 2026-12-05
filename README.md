@@ -84,12 +84,13 @@ owner's approval line, because each could change which programs the checks run, 
   tools, because a config's imports and a tool's parser are code the checks run too;
 - `name` and `workspaces`, which can make a folder of the repo stand in for a package;
 - pnpm's `patchedDependencies` and `packageExtensions`;
+- `packageManager` set to anything but a released version (Corepack would download a URL);
 - the file added, removed, or not readable as a JSON object.
 
 Anything else needs no line: registry version bumps (Dependabot's and Renovate's included),
-new registry dependencies and scripts. It is not in CODEOWNERS, which can only go by a file's
+new registry dependencies, an `npm:` alias bumped within the same package, and scripts. It is not in CODEOWNERS, which can only go by a file's
 name. Not judged: what a registry version resolves to, which the lockfile and `.npmrc`
-decide. Like every approval line, this is a tripwire for changes made in passing. An agent
+decide, and pnpm settings kept outside package.json (`pnpm-workspace.yaml`, `.pnpmfile.cjs`). Like every approval line, this is a tripwire for changes made in passing. An agent
 can write the line itself, so the owner's review on GitHub stays the guard.
 
 A commit message's `Co-Authored-By:` line is optional, its key read in any case as git reads
