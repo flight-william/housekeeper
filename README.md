@@ -172,11 +172,15 @@ three hooks must be installed, executable and call house (comment lines do not c
 that hands off to `<hook>.chained`, as claude-config's push guard does, is read with it), and
 pre-push must pass git's arguments on (`"$@"`). With `[hooks] block = true`, blocking is
 proven by running, never read from the text: in a throwaway repo (no template hooks) that
-runs git with the repo's own hooks folder, its own `user.name` and `user.email`, and the
-house on PATH, a good commit, a good push and a push that sends nothing must pass, and a
-planted bad message, failing test at commit and failing test at push must each be stopped.
-A good run that is stopped too makes the hooks "could not be proven", with the line that
-stopped it. The throwaway repo is removed after. Last come the tools `house tools` finds
+runs git with copies of the repo's three house hooks (and their `.chained` hand-offs; its
+other hooks never run), its own `user.name` and `user.email`, the house on PATH, and no
+agent session marker (the commits are doctor's, so an agent can run it), a good commit, a
+good push and a push that sends nothing must pass, and a planted bad message, failing test
+at commit and failing test at push must each be stopped. A good run that is stopped too makes
+the hooks "could not be proven", with the line that stopped it; so does a hook that needs
+files only the real repo has (a pre-commit framework config, a script under `./scripts`).
+The throwaway repo is removed after. The hooks themselves do run, there: one that reaches
+outside its repo by an absolute path acts there too. Last come the tools `house tools` finds
 missing. It changes nothing in the repo. It exits 0 when all is as asked, 1 when something
 needs fixing (each line names the fix), and 2 when the repo or its `.house.toml` cannot be
 read. It proves the hooks with the PATH it is run with: a git app that starts hooks without
@@ -207,7 +211,7 @@ terminal: one that asks for a password or a passphrase waits until the limit. At
 tests run whenever the push changes anything, a deletion alone included, though no file is
 left for the tools; a push with no change skips them. Git runs pre-push with no ref line when
 it sends nothing (an up-to-date branch, every ref rejected), and the pre-push hook `house
-init` writes passes git's two arguments on (`house check --stage push "$@"`, the remote's name
+init` writes passes git's two arguments on (`house check --stage push -- "$@"`, the remote's name
 and URL), so that push passes. Given no ref line and no such arguments, with stdin not a
 terminal, the push stage is a "cannot check" (exit 2, "no refs: nothing proves this push"):
 house was not fed the push. Before 0.5.1 it ran nothing and passed. A pre-push hook from an

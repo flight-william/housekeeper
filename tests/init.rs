@@ -29,7 +29,7 @@ fn writes_the_three_hooks_report_only_and_executable() {
         ("pre-commit", "house check --stage commit || true"),
         ("commit-msg", "house commit-msg \"$1\" || true"),
         // Git's arguments passed on (2026-12-05): a push that sends nothing then passes.
-        ("pre-push", "house check --stage push \"$@\" || true"),
+        ("pre-push", "house check --stage push -- \"$@\" || true"),
     ] {
         let path = repo.join(".git/hooks").join(name);
         let text = std::fs::read_to_string(&path).unwrap();

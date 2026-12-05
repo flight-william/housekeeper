@@ -68,7 +68,8 @@ fn tool_lines(root: &Path, path: Option<&str>, up: &mut Checkup) -> Result<(), C
 
 /// The house command without git's arguments: `house check --stage push`.
 fn bare(hook: &Hook) -> &'static str {
-    hook.command.split(" \"$").next().unwrap_or(hook.command)
+    let before = |text: &'static str, mark: &str| text.split(mark).next().unwrap_or(text);
+    before(before(hook.command, " -- "), " \"$")
 }
 
 /// The hook's code lines, comments dropped, with those of `<hook>.chained` when the hook

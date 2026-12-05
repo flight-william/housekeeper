@@ -27,15 +27,22 @@ fn initialised(name: &str, config: &str) -> PathBuf {
 
 /// `house doctor` in `repo`, the built house first on PATH: (exit, stdout lines).
 fn doctor(repo: &Path) -> (i32, Vec<String>) {
+    doctor_in(repo, None)
+}
+
+/// As `doctor`, with `CLAUDECODE` set to `agent` when given (a Claude Code session).
+fn doctor_in(repo: &Path, agent: Option<&str>) -> (i32, Vec<String>) {
     let bin = Path::new(env!("CARGO_BIN_EXE_house")).parent().unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_house"))
-        .arg("doctor")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_house"));
+    cmd.arg("doctor")
         .current_dir(repo)
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
         .env("HOUSE_LOG_DIR", common::fresh("doctor-log"))
-        .env_remove("CLAUDECODE")
-        .output()
-        .unwrap();
+        .env_remove("CLAUDECODE");
+    if let Some(value) = agent {
+        cmd.env("CLAUDECODE", value);
+    }
+    let out = cmd.output().unwrap();
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     (
         out.status.code().unwrap_or(-1),
@@ -163,7 +170,7 @@ fn a_pre_push_without_gits_arguments_is_to_fix() {
     assert_eq!(
         lines[2],
         "house doctor: pre-push: calls house without the arguments git gives it. fix: make \
-         its line: house check --stage push \"$@\" || true",
+         its line: house check --stage push -- \"$@\" || true",
     );
     assert_eq!(exit, 1);
 }
@@ -175,8 +182,8 @@ fn a_blocking_pre_push_that_stops_an_up_to_date_push_is_caught() {
     // stdin is empty, as an up-to-date push gives it.
     std::fs::write(
         repo.join(".git/hooks/pre-push"),
-        "#!/bin/sh\n: house check --stage push \"$@\"\nlines=$(cat)\n\
-         [ -n \"$lines\" ] || exit 1\nprintf '%s\\n' \"$lines\" | exec house check --stage push \"$@\"\n",
+        "#!/bin/sh\n: house check --stage push -- \"$@\"\nlines=$(cat)\n\
+         [ -n \"$lines\" ] || exit 1\nprintf '%s\\n' \"$lines\" | exec house check --stage push -- \"$@\"\n",
     )
     .unwrap();
     let (exit, lines) = doctor(&repo);
@@ -224,4 +231,33 @@ fn a_commented_out_house_line_does_not_count() {
         "{lines:#?}"
     );
     assert_eq!(exit, 1);
+}
+
+/// Agents run doctor here: inside a Claude Code session the planted commits are still
+/// doctor's own, not the agent's, so the proof holds.
+#[test]
+fn blocking_hooks_are_proven_from_inside_an_agent_session_too() {
+    let repo = initialised("doctor-agent", BLOCK);
+    let (exit, lines) = doctor_in(&repo, Some("1"));
+    assert!(
+        lines[..3]
+            .iter()
+            .all(|l| l.contains("calls house, blocking: stopped")),
+        "{lines:#?}"
+    );
+    assert_eq!(exit, 0, "{lines:#?}");
+}
+
+/// The proof runs the three hooks house wires, never the repo's others: a post-commit
+/// that writes outside the throwaway repo does not run.
+#[test]
+fn the_repos_other_hooks_do_not_run_in_the_proof() {
+    let repo = initialised("doctor-others", BLOCK);
+    let marker = common::fresh("doctor-marker").join("ran");
+    let hook = repo.join(".git/hooks/post-commit");
+    std::fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (exit, lines) = doctor(&repo);
+    assert_eq!(exit, 0, "{lines:#?}");
+    assert!(!marker.exists(), "the repo's post-commit ran in the proof");
 }

@@ -136,7 +136,7 @@ fn with_block_on_an_existing_hook_is_told_the_blocking_line() {
     let said = house::init::init_with_owner(&repo, house::adapters::all(), None).unwrap();
     assert!(
         said.iter()
-            .any(|l| l.ends_with("add this line to it: house check --stage push \"$@\"")),
+            .any(|l| l.ends_with("add this line to it: house check --stage push -- \"$@\"")),
         "{said:#?}"
     );
 }

@@ -56,30 +56,35 @@ fn a_push_with_no_ref_lines_is_refused_not_passed() {
 fn git_arguments_make_an_empty_push_one_git_sent_nothing_for() {
     use house::cli::{Cmd, parse};
     let args = |a: &[&str]| parse(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    // After `--` only, so a remote named like an option stays a remote.
+    let push = ["check", "--stage", "push"];
     assert_eq!(
-        args(&[
-            "check",
-            "--stage",
-            "push",
-            "origin",
-            "git@example.com:a/b.git"
-        ]),
+        args(&[&push[..], &["--", "origin", "git@example.com:a/b.git"]].concat()),
         Ok(Cmd::GitPush {
             json: false,
             config_from: None
         })
     );
+    assert_eq!(
+        args(&[&push[..], &["--json", "--", "-x", "url"]].concat()),
+        Ok(Cmd::GitPush {
+            json: true,
+            config_from: None
+        })
+    );
     for bad in [
-        &["check", "--stage", "push", "origin"][..],
-        &["check", "--stage", "commit", "origin", "url"],
-        &["check", "--stage", "merge", "origin", "url"],
-        &["check", "--all", "origin", "url"],
+        &["check", "--stage", "push", "origin", "url"][..],
+        &["check", "--stage", "push", "--", "origin"],
+        &["check", "--stage", "push", "--", "origin", "url", "more"],
+        &["check", "--stage", "commit", "--", "origin", "url"],
+        &["check", "--stage", "merge", "--", "origin", "url"],
+        &["check", "--all", "--", "origin", "url"],
     ] {
         assert!(args(bad).is_err(), "{bad:?}");
     }
     let dir = repo("push-git-args");
     commit(&dir, &[(".house.toml", "[tools]\npush = []\n")], "config");
-    let (code, text) = house_push_args(&dir, &["origin", "/tmp/remote"], "");
+    let (code, text) = house_push_args(&dir, &["--", "origin", "/tmp/remote"], "");
     assert_eq!(code, 0, "{text}");
 }
 

@@ -27,7 +27,7 @@ use stage::{Mode, check_from};
 use std::path::Path;
 use std::time::SystemTime;
 
-pub const USAGE: &str = "usage: house check --stage commit|push|merge [--json] | house check --stage push [<remote> <url>] [--json] | house check --stage push|merge --config-from <rev> [--json] | house check --all [--json] | house commit-msg <message file> | house review [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--repo <path or name>] [--json] | house init [--owner @user] | house tools | house doctor | house --version";
+pub const USAGE: &str = "usage: house check --stage commit|push|merge [--json] | house check --stage push [--json] [-- <remote> <url>] | house check --stage push|merge --config-from <rev> [--json] | house check --all [--json] | house commit-msg <message file> | house review [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--repo <path or name>] [--json] | house init [--owner @user] | house tools | house doctor | house --version";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Cmd {
@@ -112,8 +112,14 @@ fn parse_check(rest: &[&str]) -> Result<Cmd, String> {
                     _ => return Err(USAGE.into()),
                 })
             }
-            // git's pre-push arguments, the remote's name and URL: never an option.
-            arg if !arg.starts_with('-') => given.push(arg),
+            // git's pre-push arguments, the remote's name and URL, after `--` only:
+            // a remote named like an option stays a remote.
+            "--" => {
+                given.extend(it.by_ref().copied());
+                if given.len() != 2 {
+                    return Err(USAGE.into());
+                }
+            }
             _ => return Err(USAGE.into()),
         }
     }

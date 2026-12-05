@@ -35,7 +35,7 @@ pub const HOOKS: &[Hook] = &[
         name: "pre-push",
         // git's arguments, the remote's name and URL: house then knows git ran it,
         // and a push that sends nothing (no ref line) passes.
-        command: "house check --stage push \"$@\"",
+        command: "house check --stage push -- \"$@\"",
     },
 ];
 

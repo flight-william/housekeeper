@@ -1,8 +1,9 @@
 //! Proof that the hooks block, by real runs: a throwaway repo (`git init --template=`,
-//! so no template hook joins in) runs git with `core.hooksPath` set to the repo's own
-//! hooks folder, the house on `path` first, signing off, under the repo's own
-//! `user.name` and `user.email`. Good runs must pass, so a
-//! refusal can only be the planted fault's:
+//! so no template hook joins in) runs git with `core.hooksPath` set to a folder holding
+//! copies of the repo's three house hooks and their `.chained` hand-offs, never its
+//! other hooks; the house on `path` first, signing off, under the repo's own `user.name`
+//! and `user.email`, with no agent session marker (the commits are doctor's, not the
+//! agent's). Good runs must pass, so a refusal can only be the planted fault's:
 //!
 //! 1. a good commit, a good push, and a push that sends nothing (an up-to-date branch);
 //! 2. a bad message (commit-msg must stop it);
@@ -72,6 +73,9 @@ impl Git<'_> {
             .env_remove("GIT_INDEX_FILE")
             .env_remove("GIT_WORK_TREE")
             .stdin(Stdio::null());
+        for (var, _, _) in crate::commitmsg::AGENT_MARKERS {
+            cmd.env_remove(var);
+        }
         match self.path {
             Some(p) => cmd.env("PATH", p),
             None => cmd.env_remove("PATH"),
@@ -127,6 +131,23 @@ fn commit(git: &Git, dir: &Path, name: &str, message: &str) -> Result<(bool, Str
     git.run(dir, &["commit", "-q", "-m", message])
 }
 
+/// Copies of the three house hooks in `hooks`, and each one's `<hook>.chained` when
+/// there is one, into `to`: the repo's other hooks (post-commit, reference-transaction)
+/// never run in the proof. Copies keep their permissions.
+fn copy_house_hooks(hooks: &Path, to: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(to).map_err(|e| format!("{} cannot be made: {e}", to.display()))?;
+    for hook in crate::init::HOOKS {
+        for name in [hook.name.to_string(), format!("{}.chained", hook.name)] {
+            let from = hooks.join(&name);
+            if from.is_file() {
+                std::fs::copy(&from, to.join(&name))
+                    .map_err(|e| format!("{} cannot be copied: {e}", from.display()))?;
+            }
+        }
+    }
+    Ok(to.to_path_buf())
+}
+
 fn prove(
     root: &Path,
     scratch: &Path,
@@ -138,8 +159,9 @@ fn prove(
         std::fs::create_dir_all(dir)
             .map_err(|e| format!("{} cannot be made: {e}", dir.display()))?;
     }
+    let only_house = copy_house_hooks(hooks, &scratch.join("hooks"))?;
     let git = Git {
-        hooks,
+        hooks: &only_house,
         path,
         log: scratch.join("log"),
     };
@@ -222,7 +244,7 @@ fn push_said(good: (bool, &str), empty: bool, failing: bool) -> (String, bool) {
         ),
         (true, false, _) => (
             "stopped a push that sends nothing (an up-to-date branch). fix: pass git's \
-             arguments on: exec house check --stage push \"$@\""
+             arguments on: exec house check --stage push -- \"$@\""
                 .into(),
             false,
         ),
