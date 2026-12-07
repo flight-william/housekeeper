@@ -324,7 +324,8 @@ fn the_binary_on_a_first_push_counts_every_excuse_as_growth() {
     let (code, text) = house_push(&dir, &line(&local, ZERO));
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("excuse list grew: R3 src/old.py."), "{text}");
-    // Nothing pushed: no growth to judge.
+    // No ref lines: refused, not passed (owner, 2026-12-05, Phase 0; this said exit 0
+    // before). `a_push_with_no_ref_lines_is_refused_not_passed` holds the rule.
     let (code, text) = house_push(&dir, "");
-    assert_eq!(code, 0, "{text}");
+    assert_eq!(code, 2, "{text}");
 }

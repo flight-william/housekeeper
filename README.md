@@ -123,7 +123,18 @@ brew tap flight-william/housekeeper https://github.com/flight-william/housekeepe
 brew install house
 ```
 
-The tools themselves come from Homebrew too; [docs/setup.md](docs/setup.md) lists them.
+The tools themselves come from Homebrew too. Install only the ones a repo needs: `house tools`
+in the repo lists them ([Start a repo](#start-a-repo)), and [docs/setup.md](docs/setup.md) has
+the full table.
+
+### Upgrading to 0.5.1
+
+`brew upgrade house`. New in 0.5.1: `house tools` (the tools a repo needs, and which are
+missing), `house doctor` (is house wired in as `.house.toml` asks), and opt-in blocking hooks
+(`[hooks] block = true`). The push stage now refuses to pass a push it was not fed: a
+pre-push hook from an older `house init` must pass git's arguments on (`house check --stage
+push -- "$@"`), or every up-to-date push prints a cannot-check. Upgrade house first, then add
+`-- "$@"` by hand (house 0.5.0 refuses the `--`); `house doctor` names a hook that lacks it.
 
 ### Upgrading to 0.5.0
 
@@ -147,10 +158,45 @@ these steps by hand:
 ```sh
 cd your-repo
 house init
+house tools
 ```
 
 `house init` writes `.house.toml` (the tools per stage), CODEOWNERS for the protected files
-and the git hooks. Commit them. Files listed under `[paths] exclude` in `.house.toml`
+and the git hooks. The hooks report only, unless `.house.toml` already holds `[hooks]` with
+`block = true`: then a finding, a cannot-check or a missing house stops the commit or the
+push ([docs/adopting.md](docs/adopting.md), step 7). Commit them. `house tools` then lists the tools this repo needs, each
+installed or missing with its install line, and ends with one `brew install` line for the
+missing Homebrew ones. A tool is needed when the commit or the push stage would run it and
+the repo's tracked files (less `[paths] exclude`) include one it checks, so a TypeScript repo
+is not asked for ruff, and `.house.toml`'s tools with no such file are listed as not needed. A
+commit that stages no file for a needed tool still skips it. It installs nothing. It exits 0
+when nothing is missing, 1 when something is, and 2 when the repo or its `.house.toml` cannot
+be read (an unknown tool name among them). It looks for each tool's program where a check
+runs it from: PATH, or, in a Node package, only the repo's `node_modules/.bin`. It does not
+try the program, so a `cargo` without clippy, or a `swift` without `swift format`, counts as
+installed.
+
+`house doctor` says whether house is wired into the repo as `.house.toml` asks. Each of the
+three hooks must be installed, executable and call house (comment lines do not count; a hook
+that hands off to `<hook>.chained`, as claude-config's push guard does, is read with it), and
+pre-push must pass git's arguments on (`"$@"`). With `[hooks] block = true`, blocking is
+proven by running, never read from the text: in a throwaway repo (no template hooks) that
+runs git with copies of the repo's three house hooks (and their `.chained` hand-offs; its
+other hooks never run), its own `user.name` and `user.email`, the house on PATH, and no
+agent session marker (the commits are doctor's, so an agent can run it), a good commit, a
+good push and a push that sends nothing must pass, and a planted bad message, failing test
+at commit and failing test at push must each be stopped. A good run that is stopped too makes
+the hooks "could not be proven", with the line that stopped it; so does a hook that needs
+files only the real repo has (a pre-commit framework config, a script under `./scripts`).
+The throwaway repo is removed after. The hooks themselves do run, there: one that reaches
+outside its repo by an absolute path acts there too. Last come the tools `house tools` finds
+missing. It changes nothing in the repo. It exits 0 when all is as asked, 1 when something
+needs fixing (each line names the fix), and 2 when the repo or its `.house.toml` cannot be
+read. It proves the hooks with the PATH it is run with: a git app that starts hooks without
+house on its PATH fails every commit (exit 127), which doctor run from a terminal does not
+see.
+
+Files listed under `[paths] exclude` in `.house.toml`
 (prefix globs, such as `tests/fixtures/`) are never handed to a tool, and a finding a tool
 reports on one anyway is dropped: gitleaks reads the git history, not the files it is handed,
 so an excluded vendored file is not scanned for secrets either. The exclusion is judged
@@ -172,14 +218,23 @@ stop happens when house itself ends while a suite runs, by Ctrl-C, SIGTERM, SIGH
 SIGKILL, and house ends with that signal. Being in its own group, a suite cannot read the
 terminal: one that asks for a password or a passphrase waits until the limit. At push the
 tests run whenever the push changes anything, a deletion alone included, though no file is
-left for the tools; a push with no change skips them. An unknown table or key in
+left for the tools; a push with no change skips them. Git runs pre-push with no ref line when
+it sends nothing (an up-to-date branch, every ref rejected), and the pre-push hook `house
+init` writes passes git's two arguments on (`house check --stage push -- "$@"`, the remote's name
+and URL), so that push passes. Given no ref line and no such arguments, with stdin not a
+terminal, the push stage is a "cannot check" (exit 2, "no refs: nothing proves this push"):
+house was not fed the push. Before 0.5.1 it ran nothing and passed. A pre-push hook from an
+older `house init` lacks `"$@"`: add it, or a report-only hook prints that cannot-check on
+every up-to-date push (`house doctor` names it). Run by hand from a terminal, the push stage
+checks HEAD as a new branch, as before. An unknown table or key in
 `.house.toml` is a "cannot check" naming it.
 
 `[house] minimum = "0.2.3"` names the oldest house the rules run on: an older house is a
 "cannot check" naming both versions, and the same or a newer one runs. A house older than
 0.2.3 does not know `[house]`, so it refuses the file as an unknown table. An older house
 that predates R5 support refuses `jscpd` in `[tools]` as an unknown tool and `[paths] tests`
-as an unknown key.
+as an unknown key. A house older than 0.5.1 refuses `[hooks]` as an unknown table, so a repo
+that sets it should also set `[house] minimum = "0.5.1"`.
 
 Tools that take files by name get the files they read, chosen by extension (`.sh` and `.bash`
 are shell scripts for ShellCheck, r3 and Semgrep). A file with no known extension is

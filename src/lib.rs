@@ -7,6 +7,7 @@ pub mod approval;
 pub mod cli;
 pub mod commitmsg;
 pub mod config;
+pub mod doctor;
 pub mod excuses;
 pub mod files;
 pub mod finding;
@@ -20,6 +21,7 @@ pub mod rules;
 pub mod run;
 pub mod runner;
 pub mod tests_step;
+pub mod tools;
 
 /// Fresh temp folders for the unit tests: the one helper the integration tests use.
 #[cfg(test)]

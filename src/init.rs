@@ -16,26 +16,37 @@ pub use crate::approval::PROTECTED;
 
 pub const CODEOWNERS_PATH: &str = ".github/CODEOWNERS";
 
-/// One hook: its file name, the line that runs house, and the report-only script.
+/// One hook: its file name and the house command it runs.
 pub struct Hook {
     pub name: &'static str,
-    pub line: &'static str,
+    pub command: &'static str,
 }
 
 pub const HOOKS: &[Hook] = &[
     Hook {
         name: "pre-commit",
-        line: "house check --stage commit || true",
+        command: "house check --stage commit",
     },
     Hook {
         name: "commit-msg",
-        line: "house commit-msg \"$1\" || true",
+        command: "house commit-msg \"$1\"",
     },
     Hook {
         name: "pre-push",
-        line: "house check --stage push || true",
+        // git's arguments, the remote's name and URL: house then knows git ran it,
+        // and a push that sends nothing (no ref line) passes.
+        command: "house check --stage push -- \"$@\"",
     },
 ];
+
+/// The line that runs house in `hook`: report-only (`|| true`) unless `block`.
+pub fn hook_line(hook: &Hook, block: bool) -> String {
+    if block {
+        hook.command.to_string()
+    } else {
+        format!("{} || true", hook.command)
+    }
+}
 
 /// The v0 pre-commit script, kept as it was.
 pub const HOOK: &str = "#!/bin/sh\n\
@@ -43,13 +54,21 @@ pub const HOOK: &str = "#!/bin/sh\n\
 house check --stage commit || true\n\
 exit 0\n";
 
-pub fn hook_script(hook: &Hook) -> String {
+/// The hook's script. Blocking: house's exit is the hook's, so a finding (1) or a
+/// cannot-check (2) stops git, and so does a missing house (127).
+pub fn hook_script(hook: &Hook, block: bool) -> String {
+    if block {
+        return format!(
+            "#!/bin/sh\n# house, blocking ([hooks] block = true): a failing check stops git\nexec {}\n",
+            hook.command
+        );
+    }
     if hook.name == "pre-commit" {
         return HOOK.to_string();
     }
     format!(
         "#!/bin/sh\n# house v1, report-only: never blocks\n{}\nexit 0\n",
-        hook.line
+        hook_line(hook, false)
     )
 }
 
@@ -73,31 +92,38 @@ pub fn init_with_owner(
     Ok(said)
 }
 
-fn hooks(root: &Path) -> Result<Vec<String>, CannotCheck> {
+/// The folder git runs hooks from, `core.hooksPath` included, absolute. One place for
+/// `house init`, which writes there, and `house doctor`, which checks there.
+pub(crate) fn hooks_dir(root: &Path) -> Result<PathBuf, CannotCheck> {
     let out = git(root, &["rev-parse", "--git-path", "hooks"])?;
-    let mut dir = PathBuf::from(out.stdout.trim());
-    if dir.is_relative() {
-        dir = root.join(dir);
-    }
-    HOOKS.iter().map(|h| hook(&dir, h)).collect()
+    let dir = PathBuf::from(out.stdout.trim());
+    Ok(if dir.is_relative() {
+        root.join(dir)
+    } else {
+        dir
+    })
 }
 
-fn hook(dir: &Path, hook: &Hook) -> Result<String, CannotCheck> {
+fn hooks(root: &Path) -> Result<Vec<String>, CannotCheck> {
+    let dir = hooks_dir(root)?;
+    let block = config::load(root)?.hooks.block;
+    HOOKS.iter().map(|h| hook(&dir, h, block)).collect()
+}
+
+fn hook(dir: &Path, hook: &Hook, block: bool) -> Result<String, CannotCheck> {
     let path = dir.join(hook.name);
     if path.exists() {
         return Ok(format!(
             "house init: {} already exists; add this line to it: {}",
             path.display(),
-            hook.line
+            hook_line(hook, block)
         ));
     }
     std::fs::create_dir_all(dir).map_err(|e| io_cannot(dir, e))?;
-    std::fs::write(&path, hook_script(hook)).map_err(|e| io_cannot(&path, e))?;
+    std::fs::write(&path, hook_script(hook, block)).map_err(|e| io_cannot(&path, e))?;
     make_executable(&path)?;
-    Ok(format!(
-        "house init: wrote {} (report-only)",
-        path.display()
-    ))
+    let kind = if block { "blocking" } else { "report-only" };
+    Ok(format!("house init: wrote {} ({kind})", path.display()))
 }
 
 /// `@name` form; a bare name gets the `@`.
@@ -184,14 +210,8 @@ fn starter_config(root: &Path, all: Vec<Box<dyn Adapter>>) -> Result<Vec<String>
         files,
         push_range: None,
     };
-    // A JavaScript or TypeScript repo: a tsconfig.json (so its tools are listed before
-    // its first code file is) or a JS/TS file. Not a package.json alone: a Python or
-    // Rust repo may hold one for a tool it runs.
-    let node = ctx.files.iter().any(|f| {
-        Path::new(f).file_name() == Some("tsconfig.json".as_ref())
-            || JS_EXTENSIONS.iter().any(|ext| f.ends_with(ext))
-    });
-    let names = starter_tools(&ctx, &all, node);
+    let node = node_repo(&ctx);
+    let names = starter_tools(&ctx, &all);
     let test_paths = if names.contains(&"jscpd") {
         "\n# To leave test paths out of R5, uncomment and adapt this example.\n\
          # [paths]\n\
@@ -220,7 +240,28 @@ fn starter_config(root: &Path, all: Vec<Box<dyn Adapter>>) -> Result<Vec<String>
         .collect())
 }
 
-fn starter_tools(ctx: &Context, all: &[Box<dyn Adapter>], node: bool) -> Vec<&'static str> {
+/// A JavaScript or TypeScript repo: a tsconfig.json (so its tools are listed before
+/// its first code file is) or a JS/TS file. Not a package.json alone: a Python or
+/// Rust repo may hold one for a tool it runs.
+fn node_repo(ctx: &Context) -> bool {
+    ctx.files.iter().any(|f| {
+        Path::new(f).file_name() == Some("tsconfig.json".as_ref())
+            || JS_EXTENSIONS.iter().any(|ext| f.ends_with(ext))
+    })
+}
+
+/// Whether the repo has files for `adapter`: its own input, or, in a JavaScript or
+/// TypeScript repo, one of the tools such a repo needs before its first code file.
+/// One rule for `house init`'s starter list and `house tools`.
+pub fn has_files_for(adapter: &dyn Adapter, ctx: &Context) -> bool {
+    let node_tool = matches!(
+        adapter.name(),
+        "prettier" | "eslint" | "tsc" | "semgrep" | "r3"
+    );
+    (node_tool && node_repo(ctx)) || adapter.has_starter_input(ctx)
+}
+
+fn starter_tools(ctx: &Context, all: &[Box<dyn Adapter>]) -> Vec<&'static str> {
     // A repo that formats with SwiftFormat names it instead of swift format: two
     // formatters must not meet on one file.
     let swiftformat = settings::uses_swiftformat(&ctx.root);
@@ -229,11 +270,8 @@ fn starter_tools(ctx: &Context, all: &[Box<dyn Adapter>], node: bool) -> Vec<&'s
         "swift-format" => !swiftformat,
         _ => a.runs_by_default(),
     };
-    let node_tool = |a: &dyn Adapter| {
-        node && matches!(a.name(), "prettier" | "eslint" | "tsc" | "semgrep" | "r3")
-    };
     all.iter()
-        .filter(|a| starter(a.as_ref()) && (node_tool(a.as_ref()) || a.has_starter_input(ctx)))
+        .filter(|a| starter(a.as_ref()) && has_files_for(a.as_ref(), ctx))
         .map(|a| a.name())
         .collect()
 }

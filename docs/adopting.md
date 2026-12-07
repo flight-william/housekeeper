@@ -128,8 +128,12 @@ growth, but it is a protected file, so the commit needs the owner's approval lin
 ### 7. STEP 2: switch
 
 In a pull request, make the hooks and CI call house and remove the old checks. The starter
-hooks end in `|| true`; take that off where house should block. The pull request is judged
-with the rules already on the base from step 1.
+hooks end in `|| true`. To make them block, add `[hooks]` with `block = true` to
+`.house.toml`, delete the three hooks from `.git/hooks`, and run `house init` again: it writes
+hooks that stop git on a finding, a cannot-check, or a missing house. An existing hook is
+left alone, and init prints the line to put in it. The pull request is judged with the rules
+already on the base from step 1. Local hooks can still be skipped (`--no-verify`); the merge
+check on GitHub is the gate that cannot.
 
 ---
 

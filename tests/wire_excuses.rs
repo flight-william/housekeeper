@@ -11,7 +11,7 @@ use house::excuses::Date;
 use house::finding::{Finding, Place};
 use house::reply::{Report, ToolRun};
 use std::path::PathBuf;
-use wire_run::{house, records};
+use wire_run::{house, house_fed, records};
 
 fn found(rule: &str, file: &str, tool_rule: &str) -> Finding {
     Finding {
@@ -343,7 +343,11 @@ fn the_binary_applies_the_list_by_the_system_clock_and_records_the_count() {
     common::git(&repo, &["commit", "-q", "--no-verify", "-m", "list"]);
     let (code, text) = house(&repo, &log, &["check", "--stage", "commit"], &[]);
     assert_eq!(code, 0, "stale is not judged at commit: {text}");
-    let (code, text) = house(&repo, &log, &["check", "--stage", "push"], &[]);
+    // A push of what the remote already has: nothing sent. Not an empty stdin, which
+    // is refused since 2026-12-05 (no ref lines prove no push).
+    let head = head(&repo);
+    let sent = format!("refs/heads/main {head} refs/heads/main {head}\n");
+    let (code, text) = house_fed(&repo, &log, &["check", "--stage", "push"], &[], &sent);
     assert_eq!(code, 0, "nor at push: {text}");
     // Deadline long past: expired by the current date, at commit too.
     std::fs::write(
@@ -360,4 +364,15 @@ fn the_binary_applies_the_list_by_the_system_clock_and_records_the_count() {
     assert_eq!(lines.len(), 3);
     assert!(lines.iter().all(|l| l["excused"] == 0));
     assert_eq!(lines[1]["stage"], "push");
+}
+
+/// `repo`'s HEAD commit.
+pub fn head(repo: &std::path::Path) -> String {
+    let out = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(repo)
+        .env_remove("GIT_DIR")
+        .output()
+        .unwrap();
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
 }

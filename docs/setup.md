@@ -17,7 +17,9 @@ The formula builds from source with cargo and installs the Semgrep pattern files
 ## Tools per language
 
 house calls these; it never judges code itself. A missing tool is reported as "cannot check"
-with the install line.
+with the install line. Install only what a repo uses: `house tools` in the repo lists the
+tools it needs, says which are missing, and prints one `brew install` line for them. A
+TypeScript repo needs no Python or Swift tools.
 
 | language | tools |
 |---|---|
