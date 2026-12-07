@@ -127,6 +127,15 @@ The tools themselves come from Homebrew too. Install only the ones a repo needs:
 in the repo lists them ([Start a repo](#start-a-repo)), and [docs/setup.md](docs/setup.md) has
 the full table.
 
+### Upgrading to 0.5.1
+
+`brew upgrade house`. New in 0.5.1: `house tools` (the tools a repo needs, and which are
+missing), `house doctor` (is house wired in as `.house.toml` asks), and opt-in blocking hooks
+(`[hooks] block = true`). The push stage now refuses to pass a push it was not fed: a
+pre-push hook from an older `house init` must pass git's arguments on (`house check --stage
+push -- "$@"`), or every up-to-date push prints a cannot-check. Upgrade house first, then add
+`-- "$@"` by hand (house 0.5.0 refuses the `--`); `house doctor` names a hook that lacks it.
+
 ### Upgrading to 0.5.0
 
 `brew upgrade house`. New in 0.5.0: TypeScript and JavaScript (Prettier, ESLint, tsc, the size
